@@ -1,0 +1,8 @@
+# 執行筆記本與 campus_agent.py
+google-genai>=3.6
+requests>=2.32
+
+# 產生筆記本、本機測試（build_notebooks.py、test_notebooks.py）
+nbformat>=5.10
+nbclient>=0.10
+ipykernel>=6.29

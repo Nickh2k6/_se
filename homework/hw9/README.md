@@ -10,6 +10,7 @@
 | `README.md` | 題目要求、全書目錄、全書共用命名表 |
 | `ch00.md` ～ `ch11.md` | 第 0 章到第 11 章，一章一個檔案 |
 | `appendix-a.md` ～ `appendix-d.md` | 附錄 A～D |
+| [`code/`](code/README.md) | 書中所有程式的實作：每章一本 Colab 筆記本（含練習題解答）、最終版 Agent 的本機版 `campus_agent.py`，以及在本機驗證所有程式的測試 |
 
 ---
 
