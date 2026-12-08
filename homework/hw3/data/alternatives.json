@@ -6,7 +6,9 @@
       "from": "水頭碼頭（金門港旅運中心）",
       "then": "抵達廈門後轉往高崎機場，搭兩岸航班飛松山／桃園／臺中／高雄",
       "requires": "台胞證（臺灣居民來往大陸通行證）",
-      "official": "https://www.motcmpb.gov.tw/Information?SiteId=1&NodeId=543"
+      "official": "https://www.motcmpb.gov.tw/Information?SiteId=1&NodeId=543",
+      "pier": {"name": "水頭碼頭", "lat": 24.4157, "lng": 118.2871},
+      "port": {"name": "廈門五通碼頭", "lat": 24.5334, "lng": 118.1887}
     },
     {
       "route_id": "KMQZ",
@@ -14,7 +16,9 @@
       "from": "水頭碼頭（金門港旅運中心）",
       "then": "抵達泉州後可轉往泉州晉江機場",
       "requires": "台胞證（臺灣居民來往大陸通行證）",
-      "official": "https://www.motcmpb.gov.tw/Information?SiteId=1&NodeId=543"
+      "official": "https://www.motcmpb.gov.tw/Information?SiteId=1&NodeId=543",
+      "pier": {"name": "水頭碼頭", "lat": 24.4157, "lng": 118.2871},
+      "port": {"name": "泉州石井碼頭", "lat": 24.6332, "lng": 118.4287}
     }
   ],
   "buses": [
@@ -23,6 +27,8 @@
       "title": "金門大學 → 金城車站",
       "purpose": "從學校出發，到金城站轉車",
       "from_stop": "金門大學",
+      "lat": 24.4452,
+      "lng": 118.3270,
       "routes": [
         "5往金城",
         "5A往金城"
@@ -33,6 +39,8 @@
       "title": "金城車站 → 尚義機場（民航站）",
       "purpose": "去機場",
       "from_stop": "金城站",
+      "lat": 24.4331,
+      "lng": 118.3201,
       "routes": [
         "3往山外",
         "藍1往山外"
@@ -43,6 +51,8 @@
       "title": "山外車站 → 尚義機場（民航站）",
       "purpose": "從山外去機場",
       "from_stop": "山外站",
+      "lat": 24.4423,
+      "lng": 118.4143,
       "routes": [
         "3往金城",
         "藍1往金城"
@@ -53,11 +63,28 @@
       "title": "金城車站 → 水頭碼頭（旅服中心）",
       "purpose": "改搭小三通",
       "from_stop": "金城站",
+      "lat": 24.4331,
+      "lng": 118.3201,
       "routes": [
         "7",
         "7A",
         "7B"
       ]
     }
-  ]
+  ],
+  "airports": {
+    "KNH": {"name": "金門尚義機場", "lat": 24.4357, "lng": 118.3684},
+    "TSA": {"name": "臺北松山機場", "lat": 25.0694, "lng": 121.5525},
+    "TPE": {"name": "桃園機場", "lat": 25.0777, "lng": 121.2328},
+    "RMQ": {"name": "臺中清泉崗機場", "lat": 24.2647, "lng": 120.6208},
+    "CYI": {"name": "嘉義機場", "lat": 23.4618, "lng": 120.3928},
+    "TNN": {"name": "臺南機場", "lat": 22.9504, "lng": 120.2057},
+    "KHH": {"name": "高雄機場", "lat": 22.5771, "lng": 120.3500},
+    "PIF": {"name": "屏東機場", "lat": 22.7002, "lng": 120.4818},
+    "MZG": {"name": "澎湖馬公機場", "lat": 23.5687, "lng": 119.6280},
+    "LZN": {"name": "馬祖南竿機場", "lat": 26.1598, "lng": 119.9582},
+    "MFK": {"name": "馬祖北竿機場", "lat": 26.2241, "lng": 120.0028},
+    "HUN": {"name": "花蓮機場", "lat": 24.0231, "lng": 121.6178},
+    "TTT": {"name": "臺東豐年機場", "lat": 22.7550, "lng": 121.1018}
+  }
 }

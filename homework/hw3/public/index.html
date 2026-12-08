@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>金門返台交通助手</title>
+<!-- 互動地圖套件 Leaflet（從 CDN 載入，integrity 確保檔案沒被竄改） -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
   :root {
     --bg: #f3f5f8; --card: #fff; --text: #1d2530; --muted: #6b7684; --line: #e3e7ec;
@@ -85,6 +88,19 @@
   #toast { position: fixed; right: 16px; bottom: 16px; background: #12324f; color: #fff; padding: 12px 16px;
            border-radius: 8px; display: none; max-width: 320px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
   footer { text-align: center; padding: 10px 0 24px; }
+
+  /* 互動地圖 */
+  #map { height: 440px; border-radius: 8px; background: #e8eef3; z-index: 0; }
+  @media (max-width: 760px) { #map { height: 340px; } }
+  .leaflet-popup-content { font-size: 13px; line-height: 1.5; margin: 10px 12px; }
+  .leaflet-popup-content b.t { font-size: 14px; }
+  .leaflet-popup-content button { margin-top: 6px; border: 1px solid var(--blue); color: var(--blue); background: #fff;
+           border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 13px; }
+  /* 圖例放在地圖下面，不蓋住標記 */
+  .map-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .map-legend i { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+  .map-legend i.dash { border-top-style: dashed; }
+  .map-legend i.dot { width: 10px; height: 10px; border: 2px solid; border-radius: 50%; margin: 0 8px 0 4px; }
 </style>
 </head>
 <body>
@@ -104,6 +120,17 @@
   <section class="card">
     <h2>今日金門離境航班概況</h2>
     <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="card">
+    <h2>🗺️ 交通地圖</h2>
+    <div class="tabs" id="mapTabs">
+      <button data-view="island" class="on">金門島上交通</button>
+      <button data-view="routes">航線全覽</button>
+      <span class="muted">點標記或航線看詳細資訊</span>
+    </div>
+    <div id="map"></div>
+    <div class="map-legend" id="mapLegend"></div>
   </section>
 
   <section class="card" id="trackCard" style="display:none">
@@ -144,6 +171,8 @@
 </main>
 <div id="toast"></div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 const REFRESH_MS = 120 * 1000;
 const STATUS_TEXT = { cancelled: "取消", delayed: "延誤", done: "已起飛", ontime: "準時", changed: "時間更改", boarding: "安檢中" };
@@ -199,6 +228,7 @@ function render() {
   renderDestOptions();
   renderFlights();
   renderTracked();
+  drawMapFlights();
 }
 
 function renderWeather() {
@@ -330,14 +360,196 @@ function renderAlt(alt) {
   }
   h += `<h3 style="margin-top:14px">🚌 公車即時到站</h3>`;
   for (const b of alt.buses) {
-    const etas = b.eta.length ? b.eta.map((e) =>
-      `<span class="eta">${esc(e.route)}：${e.minutes != null ? (e.minutes <= 1 ? "<b>即將進站</b>" : `<b>${e.minutes}</b> 分`) : esc(e.status) + (e.next_bus ? " " + esc(e.next_bus) : "")}</span>`).join("")
-      : `<span class="muted">目前沒有到站資訊</span>`;
-    h += `<div class="item"><b>${esc(b.title)}</b> <span class="muted">${esc(b.purpose)}</span><div>${etas}</div></div>`;
+    h += `<div class="item"><b>${esc(b.title)}</b> <span class="muted">${esc(b.purpose)}</span><div>${etaHtml(b)}</div></div>`;
   }
   if (alt.errors && Object.keys(alt.errors).length) h += `<p class="muted">部分資料暫時無法取得：${esc(Object.values(alt.errors).join("；"))}</p>`;
   $("alt").innerHTML = h;
+  lastAlt = alt;
+  drawMapAlt();
 }
+
+// 一組公車（某站上車、某幾條路線）的到站資訊，列表和地圖共用
+function etaHtml(b) {
+  return b.eta.length ? b.eta.map((e) =>
+    `<span class="eta">${esc(e.route)}：${e.minutes != null ? (e.minutes <= 1 ? "<b>即將進站</b>" : `<b>${e.minutes}</b> 分`) : esc(e.status) + (e.next_bus ? " " + esc(e.next_bus) : "")}</span>`).join("")
+    : `<span class="muted">目前沒有到站資訊</span>`;
+}
+
+// ---------- 互動地圖（Leaflet ＋ 國土測繪中心電子地圖） ----------
+const LEVEL_COLOR = { green: "#1f9d55", yellow: "#d69e00", orange: "#e0681a", red: "#d63131", gray: "#6b7684" };
+const LINE_COLOR = { cancelled: "#d63131", delayed: "#e0681a", normal: "#2563eb", ship: "#0e7490" };
+let map = null, mapLayers = {}, mapView = "island", mapFitted = false;
+let lastAlt = null;        // 最近一次的替代方案資料（含各地點經緯度）
+let popupOpen = false, mapDirty = false;  // 使用者正在看彈出視窗時先不重畫，關掉後再補畫
+
+function initMap() {
+  if (!window.L) {  // CDN 載不到（例如沒連網）時，只有地圖不能用，其他功能照常
+    $("map").innerHTML = `<p class="muted" style="padding:16px">地圖元件載入失敗，其他資訊不受影響。</p>`;
+    return;
+  }
+  map = L.map("map", { scrollWheelZoom: false });  // 避免捲動網頁時不小心縮放地圖
+  L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}", {
+    maxZoom: 18,
+    attribution: '底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>',
+  }).addTo(map);
+  map.setView([24.435, 118.35], 12);
+  // 航班、小三通、公車各一個圖層，哪份資料更新就只重畫那一層
+  for (const k of ["flights", "ships", "buses"]) mapLayers[k] = L.layerGroup().addTo(map);
+
+  // 圖例（機場圓點的顏色跟停飛燈號一樣）
+  $("mapLegend").innerHTML = `<span><i style="border-color:${LINE_COLOR.cancelled}"></i>今天有取消</span>
+    <span><i style="border-color:${LINE_COLOR.delayed}"></i>今天有延誤</span>
+    <span><i style="border-color:${LINE_COLOR.normal}"></i>航線正常</span>
+    <span><i class="dash" style="border-color:${LINE_COLOR.ship}"></i>小三通</span>
+    <span><i class="dot" style="border-color:#2563eb"></i>公車站</span>
+    <span>金門機場圓點顏色＝停飛燈號</span>`;
+
+  map.on("popupopen", () => (popupOpen = true));
+  map.on("popupclose", () => {
+    popupOpen = false;
+    if (mapDirty) { mapDirty = false; drawMapFlights(); drawMapAlt(); }
+  });
+}
+
+// 資料更新時要不要先等一下：彈出視窗開著就先不畫，免得使用者看到一半視窗被關掉
+function mapBusy() {
+  if (!map) return true;
+  if (popupOpen) { mapDirty = true; return true; }
+  return false;
+}
+
+// 依航點整理今天的航班：離境、抵達、取消、延誤各幾班
+function routeSummary() {
+  const today = state.now.slice(0, 10), out = {};
+  for (const [list, dir] of [[state.departures, "dep"], [state.arrivals, "arr"]]) {
+    for (const f of list) {
+      if (f.date !== today) continue;
+      const r = (out[f.airport] ??= { name: f.airport_name, dep: 0, arr: 0, cancelled: 0, delayed: 0 });
+      r[dir]++;
+      if (f.status === "cancelled") r.cancelled++;
+      if (f.status === "delayed") r.delayed++;
+    }
+  }
+  return out;
+}
+
+// 畫機場（顏色跟停飛燈號一樣）和每條航線（顏色依今天有沒有取消／延誤）
+function drawMapFlights() {
+  if (!state || !lastAlt || mapBusy()) return;
+  const layer = mapLayers.flights, aps = lastAlt.airports || {}, knh = aps.KNH;
+  layer.clearLayers();
+  if (!knh) return;
+  const home = [knh.lat, knh.lng];
+
+  for (const [code, r] of Object.entries(routeSummary())) {
+    const ap = aps[code];
+    if (!ap) continue;  // 不認得的航點沒有座標，只出現在航班表
+    const color = r.cancelled ? LINE_COLOR.cancelled : r.delayed ? LINE_COLOR.delayed : LINE_COLOR.normal;
+    const box = document.createElement("div");
+    box.innerHTML = `<b class="t">金門 ⇄ ${esc(r.name)}</b><br>
+      今天離境 ${r.dep} 班、抵達 ${r.arr} 班<br>
+      ${r.cancelled ? `<span style="color:${LINE_COLOR.cancelled}">取消 ${r.cancelled} 班</span>　` : ""}${r.delayed ? `<span style="color:${LINE_COLOR.delayed}">延誤 ${r.delayed} 班</span>` : ""}${!r.cancelled && !r.delayed ? "目前沒有取消或延誤" : ""}<br>
+      <button>在航班表只看這條航線</button>`;
+    box.querySelector("button").addEventListener("click", () => showRoute(code, r.dep ? "departures" : "arrivals"));
+    L.polyline([home, [ap.lat, ap.lng]], { color, weight: 4, opacity: 0.8 }).bindPopup(box).addTo(layer);
+    L.circleMarker([ap.lat, ap.lng], { radius: 5, color, weight: 2, fillColor: "#fff", fillOpacity: 1 })
+      .bindTooltip(ap.name).bindPopup(box).addTo(layer);
+  }
+
+  // 金門機場：顏色＝停飛燈號，放最後畫才會疊在航線上面
+  const a = state.analysis, s = a.stats;
+  L.circleMarker(home, { radius: 11, color: "#fff", weight: 3, fillColor: LEVEL_COLOR[a.level], fillOpacity: 1 })
+    .bindTooltip(knh.name)
+    .bindPopup(`<b class="t">${esc(knh.name)}</b><br>停飛燈號：<b style="color:${LEVEL_COLOR[a.level]}">${esc(a.title)}</b><br>
+      今天離境 ${s.departures} 班：已起飛 ${s.done}、延誤 ${s.delayed}、取消 ${s.cancelled}`)
+    .addTo(layer);
+  fitMapOnce();
+}
+
+// 畫小三通航線、碼頭和公車站
+function drawMapAlt() {
+  if (!lastAlt || mapBusy()) return;
+  const ships = mapLayers.ships, buses = mapLayers.buses;
+  ships.clearLayers();
+  buses.clearLayers();
+
+  const nowHM = new Date().toTimeString().slice(0, 5);
+  const pierLines = [];
+  for (const s of lastAlt.ships) {
+    if (!s.pier || !s.port) continue;
+    const next = s.departures.find((d) => d.time >= nowHM);
+    const info = s.departures.length ? (next ? `今天下一班 <b>${esc(next.time)}</b>（${esc(next.ship)}）` : "今天已無班次")
+      : s.schedule_loaded ? "今天沒有班次" : "尚未取得本月船班表";
+    pierLines.push(`${esc(s.port.name)}：${info}`);
+    const popup = `<b class="t">${esc(s.name)}</b><br>${info}<br><span class="muted">需${esc(s.requires)}</span>`;
+    L.polyline([[s.pier.lat, s.pier.lng], [s.port.lat, s.port.lng]],
+      { color: LINE_COLOR.ship, weight: 3, dashArray: "6 6" }).bindPopup(popup).addTo(ships);
+    L.circleMarker([s.port.lat, s.port.lng], { radius: 5, color: LINE_COLOR.ship, weight: 2, fillColor: "#fff", fillOpacity: 1 })
+      .bindTooltip(s.port.name).bindPopup(popup).addTo(ships);
+  }
+  const pier = lastAlt.ships.find((s) => s.pier)?.pier;
+  if (pier) {
+    L.circleMarker([pier.lat, pier.lng], { radius: 8, color: "#fff", weight: 2, fillColor: LINE_COLOR.ship, fillOpacity: 1 })
+      .bindTooltip(pier.name).bindPopup(`<b class="t">${esc(pier.name)}（小三通）</b><br>${pierLines.join("<br>")}`).addTo(ships);
+  }
+
+  // 同一個站可能有好幾組路線（例如金城站去機場、去碼頭），合併成一個標記
+  const stops = new Map();
+  for (const b of lastAlt.buses) {
+    if (b.lat == null) continue;
+    if (!stops.has(b.from_stop)) stops.set(b.from_stop, { lat: b.lat, lng: b.lng, groups: [] });
+    stops.get(b.from_stop).groups.push(b);
+  }
+  for (const [name, st] of stops) {
+    const html = st.groups.map((b) => `<div style="margin-top:4px">${esc(b.title)}<br>${etaHtml(b)}</div>`).join("");
+    L.circleMarker([st.lat, st.lng], { radius: 7, color: "#2563eb", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+      .bindTooltip(name).bindPopup(`<b class="t">🚌 ${esc(name)}</b>${html}`, { maxWidth: 260 }).addTo(buses);
+  }
+  drawMapFlights();  // 機場座標在替代方案資料裡，拿到後才能畫航線
+  fitMapOnce();
+}
+
+// 兩種視角：金門島上（機場、碼頭、公車站）／航線全覽（所有航點和對岸碼頭）
+function setMapView(view) {
+  if (!map || !lastAlt) return;
+  mapView = view;
+  const pts = [];
+  const aps = lastAlt.airports || {};
+  if (aps.KNH) pts.push([aps.KNH.lat, aps.KNH.lng]);
+  for (const s of lastAlt.ships) {
+    if (s.pier) pts.push([s.pier.lat, s.pier.lng]);
+    if (view === "routes" && s.port) pts.push([s.port.lat, s.port.lng]);
+  }
+  if (view === "island") {
+    for (const b of lastAlt.buses) if (b.lat != null) pts.push([b.lat, b.lng]);
+  } else {
+    // 只框今天有航班的航點；還沒拿到航班資料就框全部
+    const codes = state ? Object.keys(routeSummary()) : Object.keys(aps);
+    for (const c of codes) if (aps[c]) pts.push([aps[c].lat, aps[c].lng]);
+  }
+  if (pts.length) map.fitBounds(pts, { padding: [30, 30] });
+}
+
+// 第一次拿到座標時把地圖框到目前視角，之後重新整理資料不再移動地圖
+function fitMapOnce() {
+  if (mapFitted || !map || !lastAlt) return;
+  mapFitted = true;
+  setMapView(mapView);
+}
+
+// 從航線彈出視窗跳到航班表，只顯示那個航點
+function showRoute(code, toKind) {
+  map.closePopup();
+  document.querySelector(`.tabs button[data-kind="${toKind}"]`).click();
+  $("dest").value = code;
+  renderFlights();
+  $("flights").closest("section").scrollIntoView({ behavior: "smooth" });
+}
+
+document.querySelectorAll("#mapTabs button[data-view]").forEach((btn) => btn.addEventListener("click", () => {
+  document.querySelectorAll("#mapTabs button[data-view]").forEach((b) => b.classList.toggle("on", b === btn));
+  setMapView(btn.dataset.view);
+}));
 
 document.querySelectorAll(".tabs button[data-kind]").forEach((btn) => btn.addEventListener("click", () => {
   document.querySelectorAll(".tabs button[data-kind]").forEach((b) => b.classList.toggle("on", b === btn));
@@ -363,6 +575,7 @@ $("notifyBtn").addEventListener("click", async () => {
   notify(p === "granted" ? "通知已開啟" : "通知未開啟", p === "granted" ? "追蹤的航班狀態改變時會通知你（頁面需保持開啟）" : "請到瀏覽器設定允許通知");
 });
 
+initMap();
 load();
 setInterval(load, REFRESH_MS);
 </script>
