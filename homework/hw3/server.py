@@ -11,6 +11,7 @@
 import gzip
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -45,10 +46,11 @@ AIRLINES = {"AE": "華信航空", "B7": "立榮航空", "DA": "德安航空", "C
 
 # 各資料快取秒數
 TTL = {"dep": 120, "arr": 120, "obs": 600, "fog": 600, "fcst": 1800, "bus_eta": 60,
-       "bus_routes": 86400, "ship_routes": 86400}
+       "bus_routes": 86400, "ship_routes": 86400, "airport_obs": 600, "county_fcst": 1800}
 # API 失敗時，舊資料最多還能用多久（秒）。超過就當成抓不到，免得拿好幾天前的天氣判斷今天
 MAX_STALE = {"dep": 1800, "arr": 1800, "kma_dep": 1800, "kma_arr": 1800,
-             "obs": 3600, "fog": 3600, "fcst": 6 * 3600, "bus_eta": 300, "ship_routes": 7 * 86400}
+             "obs": 3600, "fog": 3600, "fcst": 6 * 3600, "bus_eta": 300, "ship_routes": 7 * 86400,
+             "airport_obs": 3600, "county_fcst": 6 * 3600}
 
 
 # ---------- 設定 ----------
@@ -132,7 +134,11 @@ def tdx_token():
 
 def tdx(path, **params):
     params.setdefault("$format", "JSON")
-    url = f"{TDX_BASE}{path}?{urllib.parse.urlencode(params)}"
+    return tdx_get(f"{TDX_BASE}{path}?{urllib.parse.urlencode(params)}")
+
+
+def tdx_get(url):
+    """對 TDX 發請求（任何網址都走這裡，才能一起排隊、避開限流）。"""
     with _tdx_lock:  # TDX 限流很嚴，所有請求排隊、間隔至少 1.5 秒
         wait = 1.5 - (time.time() - _tdx_last_call[0])
         if wait > 0:
@@ -300,7 +306,11 @@ def parse_visibility(desc):
 
 
 def summarize_obs(records):
-    st = records["Station"][0]
+    return summarize_station(records["Station"][0])
+
+
+def summarize_station(st):
+    """把氣象署一個測站的觀測整理成前端要的格式（金門和各航點共用）。"""
     w = st["WeatherElement"]
     return {
         "station": st["StationName"], "time": st["ObsTime"]["DateTime"],
@@ -309,6 +319,23 @@ def summarize_obs(records):
         "temp": w.get("AirTemperature"), "humidity": w.get("RelativeHumidity"),
         "wind": w.get("WindSpeed"),
     }
+
+
+def summarize_county_forecast(records):
+    """氣象署縣市 36 小時預報（F-C0032-001）→ {縣市: [{start, end, wx, pop, min_t, max_t}, ...]}。"""
+    names = {"Wx": "wx", "PoP": "pop", "MinT": "min_t", "MaxT": "max_t"}
+    out = {}
+    for loc in records["location"]:
+        slots = {}  # 以時段開始時間為鍵，把天氣、降雨機率、溫度合在一起
+        for e in loc["weatherElement"]:
+            key = names.get(e["elementName"])
+            if not key:
+                continue
+            for t in e["time"]:
+                slot = slots.setdefault(t["startTime"], {"start": t["startTime"], "end": t["endTime"]})
+                slot[key] = t["parameter"]["parameterName"]
+        out[loc["locationName"]] = [slots[k] for k in sorted(slots)]
+    return out
 
 
 def kinmen_fog_alerts(records, now):
@@ -535,6 +562,189 @@ def api_alternatives():
     return alt
 
 
+def api_weather():
+    """各航點的即時天氣（氣象署局屬測站）與縣市 36 小時預報，地圖點航點時顯示。"""
+    airports = load_alternatives()["airports"]
+    errors = {}
+    stations = sorted({a["station"] for a in airports.values() if a.get("station")})
+    counties = sorted({a["county"] for a in airports.values() if a.get("county")})
+    obs, obs_meta = safe("airport_obs", lambda: cached(
+        "airport_obs", TTL["airport_obs"], lambda: cwa("O-A0003-001", StationId=stations)), errors)
+    fc, fc_meta = safe("county_fcst", lambda: cached(
+        "county_fcst", TTL["county_fcst"], lambda: cwa("F-C0032-001", locationName=counties)), errors)
+
+    # 個別測站格式不對時只略過那一站，不讓整個 API 壞掉
+    by_station = {}
+    for st in (obs or {}).get("Station", []):
+        try:
+            by_station[st["StationId"]] = summarize_station(st)
+        except (KeyError, IndexError, TypeError):
+            pass
+    by_county = parse_or_none("county_fcst", summarize_county_forecast, fc, {}, errors) or {}
+    for m in (obs_meta, fc_meta):  # 有舊資料可用時，把錯誤一併告訴前端
+        if m and m.get("error"):
+            errors.setdefault("weather", m["error"])
+
+    out = {}
+    for code, a in airports.items():
+        out[code] = {"obs": by_station.get(a.get("station")), "county": a.get("county"),
+                     "forecast": by_county.get(a.get("county"), [])}
+    return {"airports": out, "errors": errors,
+            "updated": (obs_meta or {}).get("updated")}
+
+
+# ---------- 降落後的路線規劃（TDX MaaS 路線規劃） ----------
+
+ROUTING_URL = "https://tdx.transportdata.tw/api/maas/routing"
+ROUTE_TTL = 600            # 同樣的起訖點和出發時間，10 分鐘內直接用上次的結果
+WALK_LIMIT_MIN = 30        # 下機後、到目的地前最多步行幾分鐘（太短會連機場到公車站都走不到）
+_route_cache = {}          # 只放記憶體：(起點, 終點, 出發時間) → (查詢時間, 結果)
+TDX_CITIES = {"Taipei", "NewTaipei", "Taichung", "Tainan", "Kaohsiung", "KinmenCounty"}
+
+
+def parse_point(text):
+    """'24.25,120.60' → (24.25, 120.60)；只接受臺灣、金門、馬祖附近的座標。"""
+    try:
+        lat, lng = (float(x) for x in text.split(","))
+    except (AttributeError, ValueError):
+        raise ValueError("座標格式應為「緯度,經度」") from None
+    if not (21 <= lat <= 27 and 117 <= lng <= 123):
+        raise ValueError("座標不在臺灣、金門、馬祖範圍內")
+    return round(lat, 4), round(lng, 4)
+
+
+def place_of(p):
+    """TDX 回傳的地點 → {name, lat, lng, time}。"""
+    loc = p["place"].get("location", {})
+    return {"name": p["place"].get("name", ""), "lat": loc.get("lat"), "lng": loc.get("lng"),
+            "time": (p.get("time") or "")[11:16]}
+
+
+def summarize_route(r):
+    """TDX 的一種走法 → 前端好用的格式：總時間、轉乘次數、票價、每一段。"""
+    legs, fare = [], 0
+    for s in r["sections"]:
+        t = s.get("transport", {})
+        leg = {"type": s["type"], "mode": t.get("mode", s["type"]),
+               "from": place_of(s["departure"]), "to": place_of(s["arrival"]),
+               "minutes": round(s.get("travelSummary", {}).get("duration", 0) / 60),
+               "meters": round(s.get("travelSummary", {}).get("length", 0))}
+        if s["type"] == "transit":
+            leg.update(name=t.get("shortName") or t.get("name", ""), long_name=t.get("longName", ""),
+                       headsign=t.get("headsign", ""), fare=t.get("fare"))
+            fare += t.get("fare") or 0
+            # 經過的站：畫地圖用（TDX 沒有給路線形狀，就用站點連線）
+            mids = [place_of(m["departure"]) for m in s.get("intermediateStops", [])]
+            leg["stops"] = [[p["lat"], p["lng"]] for p in [leg["from"], *mids, leg["to"]] if p["lat"] is not None]
+            leg["stop_count"] = len(mids) + 1
+        legs.append(leg)
+    return {"start": r["start_time"][11:16], "end": r["end_time"][11:16], "date": r["start_time"][:10],
+            "minutes": round(r["travel_time"] / 60), "transfers": r.get("transfers", 0),
+            "fare": fare or None, "legs": legs}
+
+
+def api_route(query):
+    """/api/route?from=緯度,經度&to=緯度,經度&depart=YYYY-MM-DDTHH:MM → 最多 3 種走法。"""
+    origin, dest = parse_point(query.get("from")), parse_point(query.get("to"))
+    try:
+        depart = datetime.strptime(query.get("depart", ""), "%Y-%m-%dT%H:%M").replace(tzinfo=TW)
+    except ValueError:
+        raise ValueError("出發時間格式應為 YYYY-MM-DDTHH:MM") from None
+    now = datetime.now(TW)
+    depart = max(depart, now)  # 已經過去的時間改用現在
+    depart = depart.replace(minute=depart.minute - depart.minute % 5, second=0, microsecond=0)  # 對齊 5 分鐘，快取才用得上
+    key = (origin, dest, depart.isoformat())
+    hit = _route_cache.get(key)
+    if hit and time.time() - hit[0] < ROUTE_TTL:
+        return hit[1]
+
+    params = {"origin": "%s,%s" % origin, "destination": "%s,%s" % dest, "gc": "1.0", "top": "3",
+              "transit": "3,4,5,6,7,8,9", "transfer_time": "0,60", "depart": depart.strftime("%Y-%m-%dT%H:%M:%S"),
+              "first_mile_mode": "0", "first_mile_time": str(WALK_LIMIT_MIN),
+              "last_mile_mode": "0", "last_mile_time": str(WALK_LIMIT_MIN)}
+    d = tdx_get(ROUTING_URL + "?" + urllib.parse.urlencode(params))
+    if d.get("result") != "success":
+        raise RuntimeError("TDX 路線規劃回傳失敗")
+    routes = []
+    earliest = depart.strftime("%Y-%m-%dT%H:%M")
+    for r in d.get("data", {}).get("routes", []):
+        if r.get("start_time", "")[:16] < earliest:
+            continue  # TDX 有時會給比出發時間更早的走法（例如飛機還沒降落就要出發），不能用
+        try:
+            routes.append(summarize_route(r))
+        except (KeyError, TypeError):
+            pass  # 格式不對的那一種走法就略過
+    result = {"depart": depart.strftime("%Y-%m-%dT%H:%M"), "routes": routes}
+    _route_cache[key] = (time.time(), result)
+    if len(_route_cache) > 300:  # 避免記憶體一直長大：太多就清掉最舊的一半
+        for k in sorted(_route_cache, key=lambda k: _route_cache[k][0])[:150]:
+            _route_cache.pop(k, None)
+    return result
+
+
+def km_between(lat1, lng1, lat2, lng2):
+    """兩點的大約距離（公里），短距離用平面近似就夠了。"""
+    dx = (lng2 - lng1) * 111.32 * math.cos(math.radians((lat1 + lat2) / 2))
+    return math.hypot(dx, (lat2 - lat1) * 110.57)
+
+
+def nearest_stop(stops, point, name):
+    """在一條路線的站序裡，找最接近 point 的站，回傳索引；200 公尺內找不到就比對站名開頭。
+
+    路線規劃的站名常常跟公車系統不同（例如「臺中國際機場」vs「臺中國際機場1月台」），所以以座標為主。
+    """
+    best, best_km = None, 0.2
+    for i, s in enumerate(stops):
+        pos = s.get("StopPosition") or {}
+        if point and pos.get("PositionLat") is not None:
+            km = km_between(point[0], point[1], pos["PositionLat"], pos["PositionLon"])
+            if km < best_km:
+                best, best_km = i, km
+    if best is None and name:
+        best = next((i for i, s in enumerate(stops) if s["StopName"]["Zh_tw"].startswith(name)), None)
+    return best
+
+
+def api_bus_realtime(query):
+    """/api/bus_realtime?city=&route=&board=名稱&board_at=緯度,經度&alight=名稱&alight_at=緯度,經度
+
+    回傳這路公車在上車站的即時到站。同一站兩個方向都會經過，所以用「上車站排在下車站前面」的方向。
+    """
+    city, route = query.get("city", ""), query.get("route", "")
+    if city not in TDX_CITIES or not route:
+        raise ValueError("缺少縣市或路線")
+    board_at = parse_point(query["board_at"]) if query.get("board_at") else None
+    alight_at = parse_point(query["alight_at"]) if query.get("alight_at") else None
+    safe_key = re.sub(r"[^\w-]", "_", f"{city}_{route}")
+    path_route = urllib.parse.quote(route, safe="")
+    sor, _ = cached("sor_" + safe_key, 86400, lambda: tdx(f"/v2/Bus/StopOfRoute/City/{city}/{path_route}"))
+
+    # 找出上車站的站牌代碼（StopUID），以及要搭的方向
+    target = None
+    for x in sor or []:
+        if x["RouteName"]["Zh_tw"] != route:
+            continue  # TDX 會順便回傳名稱相近的路線
+        i = nearest_stop(x["Stops"], board_at, query.get("board"))
+        j = nearest_stop(x["Stops"], alight_at, query.get("alight"))
+        if i is not None and (j is None or i < j):
+            target = (x["Direction"], x["Stops"][i]["StopUID"], x["Stops"][i]["StopName"]["Zh_tw"])
+            if j is not None:
+                break  # 上下車站都對到、順序也對，就是這個方向
+    if not target:
+        return {"found": False, "eta": None, "reason": "公車系統裡找不到這個站"}
+
+    direction, stop_uid, stop_name = target
+    flt = "StopUID eq '%s'" % stop_uid.replace("'", "''")  # OData 字串裡的單引號要寫兩次
+    eta, meta = cached("rt_" + re.sub(r"[^\w-]", "_", f"{safe_key}_{stop_uid}"), 60,
+                       lambda: tdx(f"/v2/Bus/EstimatedTimeOfArrival/City/{city}/{path_route}", **{"$filter": flt}))
+    if meta.get("stale") and time.time() - meta["updated"] > 300:
+        eta = []  # 即時到站超過 5 分鐘就不準了，寧可顯示查不到
+    rows = [bus_eta(e) for e in eta or []
+            if e["RouteName"]["Zh_tw"] == route and e.get("Direction") == direction]
+    rows.sort(key=lambda x: (x["minutes"] is None, x["minutes"] or 0))
+    return {"found": bool(rows), "eta": rows[0] if rows else None, "stop": stop_name, "updated": meta["updated"]}
+
+
 BUS_STATUS = {1: "尚未發車", 2: "交管不停靠", 3: "末班車已過", 4: "今日未營運"}
 
 
@@ -566,8 +776,21 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(api_status())
             if url.path == "/api/alternatives":
                 return self.send_json(api_alternatives())
+            if url.path == "/api/weather":
+                return self.send_json(api_weather())
+            # 路線規劃和公車即時：參數來自網址，每個參數只取第一個值
+            query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+            if url.path == "/api/route":
+                return self.send_json(api_route(query))
+            if url.path == "/api/bus_realtime":
+                return self.send_json(api_bus_realtime(query))
+        except ValueError as e:  # 參數錯誤
+            return self.send_json({"error": str(e)}, 400)
         except Exception as e:
-            return self.send_json({"error": str(e)}, 500)
+            msg = str(e)
+            if "429" in msg:
+                msg = "TDX 查詢太頻繁，請過一分鐘再試"
+            return self.send_json({"error": msg}, 500)
         return super().do_GET()
 
     def log_message(self, fmt, *args):
