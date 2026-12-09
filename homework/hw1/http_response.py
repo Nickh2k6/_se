@@ -1,135 +1,180 @@
+import re
 from collections import namedtuple
-from utils import debug_print
+from io import BytesIO
+
+from utils import debug_http_head, debug_print
 
 Response = namedtuple("Response", [
     "status_code", "reason", "headers", "body", "raw_head"
 ])
 
-NO_BODY_STATUS_CODES = frozenset([100, 101, 204, 304])
+REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
 
 
-def parse(raw_bytes):
-    separator = b"\r\n\r\n"
-    sep_pos = raw_bytes.find(separator)
+class ResponseError(ValueError):
+    pass
 
-    if sep_pos == -1:
-        return Response(
-            status_code=0,
-            reason="Incomplete response",
-            headers={},
-            body=raw_bytes,
-            raw_head=b""
-        )
 
-    head = raw_bytes[:sep_pos]
-    body = raw_bytes[sep_pos + len(separator):]
+class IncompleteResponseError(ResponseError):
+    pass
 
-    head_str = head.decode("latin-1")
-    lines = head_str.split("\r\n")
 
-    status_code, reason, headers = _parse_head(lines)
+class _ResponseReader:
+    def __init__(self, read_chunk):
+        self.read_chunk = read_chunk
+        self.buffer = bytearray()
 
-    if status_code in NO_BODY_STATUS_CODES:
-        body = b""
-    elif "transfer-encoding" in headers and headers["transfer-encoding"] == "chunked":
-        body = _decode_chunked(body)
+    def read_line(self):
+        # 標頭或分段長度可能跨好幾次 recv，保留還沒用到的資料。
+        search_from = 0
+        while True:
+            line_end = self.buffer.find(b"\r\n", search_from)
+            if line_end >= 0:
+                line = bytes(self.buffer[:line_end])
+                del self.buffer[:line_end + 2]
+                return line
+            search_from = max(0, len(self.buffer) - 1)
+            chunk = self.read_chunk()
+            if not chunk:
+                raise IncompleteResponseError("Response ended before the next CRLF")
+            self.buffer.extend(chunk)
+
+    def read_up_to(self, size):
+        if not self.buffer:
+            self.buffer.extend(self.read_chunk())
+        if size is None:
+            size = len(self.buffer)
+        chunk = bytes(self.buffer[:size])
+        del self.buffer[:size]
+        return chunk
+
+    def copy_body(self, body, length, on_progress, total=None):
+        remaining = length
+        while remaining != 0:
+            chunk = self.read_up_to(remaining)
+            if not chunk:
+                if remaining is not None:
+                    raise IncompleteResponseError(
+                        f"Response body ended with {remaining} bytes left to read"
+                    )
+                break
+            body.extend(chunk)
+            if remaining is not None:
+                remaining -= len(chunk)
+            if on_progress:
+                on_progress(len(body), total)
+
+    def read_chunk_ending(self):
+        ending = self.read_up_to(2)
+        if len(ending) == 1:
+            ending += self.read_up_to(1)
+        if len(ending) < 2:
+            raise IncompleteResponseError("Response ended before the chunk CRLF")
+        if ending != b"\r\n":
+            raise ResponseError("Missing CRLF after chunk data")
+
+
+def parse(raw_bytes, method="GET"):
+    source = BytesIO(raw_bytes)
+    return read_response(lambda: source.read(8192), method)
+
+
+def read_response(read_chunk, method="GET", on_progress=None):
+    reader = _ResponseReader(read_chunk)
+
+    # 100 Continue 等中間回應之後，還會有一份正式回應。
+    while True:
+        lines = [reader.read_line()]
+        while (line := reader.read_line()):
+            lines.append(line)
+        status_code, reason, headers = _parse_head(lines)
+        raw_head = b"\r\n".join(lines)
+        debug_http_head("<", raw_head)
+        if not 100 <= status_code < 200 or status_code == 101:
+            break
+        debug_print(f"* Interim response: {status_code}")
+
+    body = bytearray()
+    if method.upper() == "HEAD" or status_code in (101, 204, 304):
+        debug_print("* Body framing: no body")
+    elif "transfer-encoding" in headers:
+        if "content-length" in headers:
+            raise ResponseError("Response has both Transfer-Encoding and Content-Length")
+        if headers["transfer-encoding"].lower() != "chunked":
+            raise ResponseError("Unsupported Transfer-Encoding")
+        debug_print("* Body framing: Transfer-Encoding: chunked")
+        _read_chunked(reader, body, on_progress)
     elif "content-length" in headers:
-        cl = int(headers["content-length"])
-        body = body[:cl]
+        length = _content_length(headers["content-length"])
+        debug_print(f"* Body framing: Content-Length: {length}")
+        reader.copy_body(body, length, on_progress, total=length)
+    else:
+        debug_print("* Body framing: connection close")
+        reader.copy_body(body, None, on_progress)
 
-    return Response(
-        status_code=status_code,
-        reason=reason,
-        headers=headers,
-        body=body,
-        raw_head=head
-    )
+    debug_print(f"* Response body: {len(body)} bytes")
+    return Response(status_code, reason, headers, bytes(body), raw_head)
 
 
 def _parse_head(lines):
-    status_line = lines[0]
+    status_line = lines[0].decode("latin-1")
     parts = status_line.split(" ", 2)
+    if len(parts) < 2 or not re.fullmatch(r"HTTP/1\.[01]", parts[0]):
+        raise ResponseError(f"Malformed status line: {status_line}")
+    if not re.fullmatch(r"[1-5][0-9]{2}", parts[1]):
+        raise ResponseError(f"Invalid status code: {parts[1]}")
 
-    if len(parts) < 2:
-        raise ValueError("Malformed status line: {}".format(status_line))
-
-    try:
-        status_code = int(parts[1])
-    except ValueError:
-        raise ValueError("Invalid status code: {}".format(parts[1]))
-
-    reason = parts[2] if len(parts) > 2 else ""
-
+    status_code = int(parts[1])
+    reason = parts[2] if len(parts) == 3 else ""
     headers = {}
     for line in lines[1:]:
-        if ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        headers[key.strip().lower()] = value.strip()
-
+        key, separator, value = line.decode("latin-1").partition(":")
+        if not separator:
+            raise ResponseError("Malformed response header")
+        name = key.strip().lower()
+        if name in ("content-length", "transfer-encoding") and name in headers:
+            headers[name] += ", " + value.strip()
+        else:
+            headers[name] = value.strip()
     return status_code, reason, headers
 
 
-def _decode_chunked(raw):
-    chunks = []
-    pos = 0
-
-    while pos < len(raw):
-        line_end = raw.find(b"\r\n", pos)
-        if line_end == -1:
-            break
-
-        chunk_line = raw[pos:line_end].decode("latin-1")
-
-        size_str = chunk_line.split(";")[0].strip()
-        try:
-            chunk_size = int(size_str, 16)
-        except ValueError:
-            debug_print("Malformed chunk size: {}".format(size_str))
-            break
-
-        if chunk_size == 0:
-            break
-
-        data_start = line_end + 2
-        data_end = data_start + chunk_size
-        chunks.append(raw[data_start:data_end])
-
-        pos = data_end + 2
-
-    return b"".join(chunks)
+def _content_length(value):
+    lengths = [part.strip() for part in value.split(",")]
+    if any(not re.fullmatch(r"[0-9]+", length) for length in lengths):
+        raise ResponseError("Invalid Content-Length")
+    try:
+        sizes = {int(length) for length in lengths}
+    except ValueError as error:
+        raise ResponseError("Invalid Content-Length") from error
+    if len(sizes) != 1:
+        raise ResponseError("Conflicting Content-Length values")
+    return sizes.pop()
 
 
-def has_body(response, method="GET"):
-    if response.status_code in NO_BODY_STATUS_CODES:
-        return False
-    if method.upper() == "HEAD":
-        return False
-    if "content-length" in response.headers:
-        return int(response.headers["content-length"]) > 0
-    if "transfer-encoding" in response.headers:
-        return True
-    if "connection" in response.headers and response.headers["connection"] == "close":
-        return True
-    return True
-
-
-def get_content_length(response):
-    if "content-length" in response.headers:
-        return int(response.headers["content-length"])
-    return None
+def _read_chunked(reader, body, on_progress):
+    # 每段先讀十六進位長度，再讀該段內容與結尾的 CRLF。
+    while True:
+        size_field = reader.read_line().split(b";", 1)[0].strip()
+        if not re.fullmatch(rb"[0-9a-fA-F]+", size_field):
+            raise ResponseError("Invalid chunk size")
+        size = int(size_field, 16)
+        debug_print(f"* Chunk size: {size} bytes")
+        if size == 0:
+            # 零長度區塊之後可能有尾端標頭，空行代表整份回應結束。
+            while reader.read_line():
+                pass
+            return
+        reader.copy_body(body, size, on_progress)
+        reader.read_chunk_ending()
 
 
 def is_redirect(response):
-    return 300 <= response.status_code < 400
+    return response.status_code in REDIRECT_STATUS_CODES
 
 
 def get_redirect_url(response):
-    return response.headers.get("location", None)
-
-
-def is_connection_close(response):
-    return response.headers.get("connection", "").lower() == "close"
+    return response.headers.get("location")
 
 
 if __name__ == "__main__":
@@ -180,9 +225,12 @@ if __name__ == "__main__":
 
     print("=== Test 4: Incomplete response ===")
     raw = b"HTTP/1.1 200 OK\r\nContent-Type"
-    resp = parse(raw)
-    print("Status:", resp.status_code)
-    assert resp.status_code == 0
+    try:
+        parse(raw)
+    except IncompleteResponseError:
+        pass
+    else:
+        raise AssertionError("Expected an incomplete response")
     print("PASS\n")
 
     print("=== Test 5: Case-insensitive headers ===")

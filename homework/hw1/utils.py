@@ -13,6 +13,19 @@ def debug_print(msg):
         print(msg, file=sys.stderr)
 
 
+def debug_http_head(prefix, raw_head):
+    if not VERBOSE:
+        return
+    first_line, *headers = raw_head.decode("latin-1").split("\r\n")
+    debug_print(f"{prefix} {first_line}")
+    for header in headers:
+        name, _, _ = header.partition(":")
+        if name.lower() in {"authorization", "proxy-authorization", "cookie", "set-cookie"}:
+            header = f"{name}: [redacted]"
+        debug_print(f"{prefix} {header}")
+    debug_print(prefix)
+
+
 def escape_bytes(data):
     result = []
     for b in data:

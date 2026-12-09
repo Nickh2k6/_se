@@ -20,7 +20,7 @@ def parse(url, base_url=None):
 
     host = parsed.hostname
     if not host:
-        raise ValueError("No hostname found in URL: {}".format(url))
+        raise ValueError("No hostname found in URL")
 
     if parsed.port is not None:
         port = parsed.port
@@ -44,17 +44,20 @@ def parse(url, base_url=None):
     )
 
 
+def format_host(url_parts):
+    host = url_parts.host
+    if ":" in host:
+        host = f"[{host}]"
+    if url_parts.port != DEFAULT_PORTS[url_parts.scheme]:
+        host = f"{host}:{url_parts.port}"
+    return host
+
+
 def build_url(url_parts):
     path = url_parts.path
     if url_parts.query:
-        path = "{}?{}".format(path, url_parts.query)
-
-    if url_parts.port == DEFAULT_PORTS[url_parts.scheme]:
-        host_str = url_parts.host
-    else:
-        host_str = "{}:{}".format(url_parts.host, url_parts.port)
-
-    return "{}://{}{}".format(url_parts.scheme, host_str, path)
+        path = f"{path}?{url_parts.query}"
+    return f"{url_parts.scheme}://{format_host(url_parts)}{path}"
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
 import argparse
 import sys
-from url_parser import parse as parse_url
+from urllib.parse import urljoin
+
+from url_parser import build_url, parse as parse_url
 from http_request import build as build_request, build_basic_auth_header
 from http_response import (
-    parse as parse_response, is_redirect, get_redirect_url
+    IncompleteResponseError, ResponseError, get_redirect_url, is_redirect,
 )
 from socket_client import Connection, ConnectionError as ConnError, TimeoutError, DNSResolutionError
-from utils import set_verbose, debug_print, escape_bytes
+from utils import debug_http_head, debug_print, set_verbose
 
 MAX_REDIRECTS = 20
 PROGRESS_WIDTH = 40
@@ -18,8 +20,8 @@ def parse_args():
         description="A curl-like HTTP client"
     )
     p.add_argument("urls", nargs="+", help="URL(s) to fetch")
-    p.add_argument("-X", "--request", default="GET",
-                   help="HTTP method (default: GET)")
+    p.add_argument("-X", "--request",
+                   help="HTTP method (defaults to POST with -d, otherwise GET)")
     p.add_argument("-H", "--header", action="append", default=[],
                    metavar="NAME:VALUE",
                    help="Custom header (repeatable)")
@@ -67,12 +69,6 @@ def read_body_data(data_arg):
     return data_arg.encode("utf-8")
 
 
-def extract_url_auth(url_parts):
-    username = url_parts.username
-    password = url_parts.password or ""
-    return username, password
-
-
 def show_progress(received, total):
     if total is not None and total > 0:
         pct = min(received / total, 1.0)
@@ -85,29 +81,21 @@ def show_progress(received, total):
     sys.stderr.flush()
 
 
-def format_verbose_response(response, url):
-    lines = []
-    lines.append("< HTTP/1.1 {} {}".format(response.status_code, response.reason))
-    for k, v in response.headers.items():
-        lines.append("< {}: {}".format(k, v))
-    return "\n".join(lines)
-
-
-def do_request(url_str, method, headers, body, verbose, follow_redirects,
+def do_request(url_str, url_parts, method, headers, body, follow_redirects,
                timeout, auth_user, auth_pass, show_progress_bar, output_file):
     redirect_count = 0
     current_url = url_str
     current_method = method
     current_body = body
+    progress_cb = show_progress if show_progress_bar else None
 
     while True:
-        url_parts = parse_url(current_url)
-
         req_headers = list(headers)
 
         if auth_user is not None:
             req_headers.append(build_basic_auth_header(auth_user, auth_pass))
 
+        debug_print(f"* Target: {build_url(url_parts)}")
         request_bytes = build_request(
             current_method, url_parts,
             user_headers=req_headers,
@@ -120,12 +108,11 @@ def do_request(url_str, method, headers, body, verbose, follow_redirects,
             conn.connect(url_parts.host, url_parts.port,
                         timeout=timeout, use_ssl=use_ssl)
 
+            head_end = request_bytes.index(b"\r\n\r\n")
+            debug_http_head(">", request_bytes[:head_end])
+            debug_print(f"* Request body: {len(request_bytes) - head_end - 4} bytes")
             conn.send(request_bytes)
-
-            cl = get_content_length_from_request(request_bytes)
-            progress_cb = show_progress if show_progress_bar else None
-            raw = conn.receive(content_length=cl, timeout=timeout,
-                             on_progress=progress_cb)
+            response = conn.receive(method=current_method, on_progress=progress_cb)
 
         except DNSResolutionError as e:
             print("Error: {}".format(e), file=sys.stderr)
@@ -136,18 +123,17 @@ def do_request(url_str, method, headers, body, verbose, follow_redirects,
         except ConnError as e:
             print("Error: {}".format(e), file=sys.stderr)
             return 7
+        except IncompleteResponseError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 18
+        except ResponseError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 56
         finally:
             conn.close()
-
-        if show_progress_bar:
-            sys.stderr.write("\n")
-            sys.stderr.flush()
-
-        response = parse_response(raw)
-
-        if verbose:
-            debug_print(format_verbose_response(response, current_url))
-            debug_print("")
+            if show_progress_bar:
+                sys.stderr.write("\n")
+                sys.stderr.flush()
 
         if is_redirect(response) and follow_redirects:
             location = get_redirect_url(response)
@@ -156,49 +142,61 @@ def do_request(url_str, method, headers, body, verbose, follow_redirects,
                     response.status_code), file=sys.stderr)
                 return 3
 
-            current_url = location
-            if response.status_code in (301, 302, 303):
-                current_method = "GET"
-                current_body = None
             redirect_count += 1
             if redirect_count > MAX_REDIRECTS:
                 print("Error: too many redirects ({})".format(redirect_count),
                       file=sys.stderr)
                 return 3
-            debug_print("Redirecting to {} ({})".format(
-                current_url, response.status_code))
+            try:
+                next_url = urljoin(current_url, location)
+                next_parts = parse_url(next_url)
+            except ValueError as e:
+                print(f"Error: Invalid redirect URL: {e}", file=sys.stderr)
+                return 3
+
+            # 只有原本的站點能收到這筆請求的認證資訊。
+            origin = (url_parts.scheme, url_parts.host, url_parts.port)
+            next_origin = (next_parts.scheme, next_parts.host, next_parts.port)
+            if next_origin != origin:
+                auth_user = None
+                headers = [(name, value) for name, value in headers
+                           if name.lower() not in {"authorization", "cookie"}]
+
+            status = response.status_code
+            previous_method = current_method
+            if ((status in (301, 302) and current_method == "POST")
+                    or (status == 303 and current_method != "HEAD")):
+                current_method = "GET"
+                current_body = None
+                headers = [(name, value) for name, value in headers
+                           if name.lower() not in {"content-length", "content-type"}]
+            debug_print(
+                f"* Redirect {status}: {previous_method} -> {current_method} "
+                f"{build_url(next_parts)}"
+            )
+            current_url, url_parts = next_url, next_parts
             continue
 
-        if output_file:
-            with open(output_file, "wb") as f:
-                f.write(response.body)
-        else:
-            sys.stdout.buffer.write(response.body)
+        try:
+            if output_file:
+                with open(output_file, "wb") as f:
+                    f.write(response.body)
+            else:
+                sys.stdout.buffer.write(response.body)
+        except OSError as e:
+            print(f"Error: Could not write response: {e}", file=sys.stderr)
+            return 23
 
         return 0
-
-
-def get_content_length_from_request(request_bytes):
-    try:
-        head = request_bytes.split(b"\r\n\r\n")[0].decode("latin-1")
-        for line in head.split("\r\n"):
-            if line.lower().startswith("content-length:"):
-                return int(line.split(":", 1)[1].strip())
-    except (ValueError, IndexError):
-        pass
-    return None
 
 
 def main():
     args = parse_args()
     set_verbose(args.verbose)
 
-    method = args.request
     headers = parse_headers(args.header)
     body = read_body_data(args.data)
-
-    if body is not None and method == "GET":
-        method = "POST"
+    method = args.request.upper() if args.request else ("POST" if body is not None else "GET")
 
     auth_user = None
     auth_pass = ""
@@ -213,21 +211,21 @@ def main():
         try:
             url_parts = parse_url(url)
         except ValueError as e:
-            print("Error: Invalid URL '{}': {}".format(url, e), file=sys.stderr)
+            print(f"Error: Invalid URL: {e}", file=sys.stderr)
             exit_code = 3
             continue
 
-        if auth_user is None and url_parts.username:
-            auth_user = url_parts.username
-            auth_pass = url_parts.password or ""
+        url_user, url_pass = auth_user, auth_pass
+        if url_user is None and url_parts.username:
+            url_user = url_parts.username
+            url_pass = url_parts.password or ""
 
         code = do_request(
-            url, method, headers, body,
-            verbose=args.verbose,
+            url, url_parts, method, headers, body,
             follow_redirects=args.location,
             timeout=args.max_time,
-            auth_user=auth_user,
-            auth_pass=auth_pass,
+            auth_user=url_user,
+            auth_pass=url_pass,
             show_progress_bar=(not args.no_progress and args.output is not None),
             output_file=args.output
         )

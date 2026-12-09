@@ -1,4 +1,4 @@
-from utils import debug_print
+from url_parser import format_host
 
 DEFAULT_USER_AGENT = "mycurl/1.0"
 
@@ -10,9 +10,7 @@ def build(method, url_parts, user_headers=None, body=None, content_type=None):
     if url_parts.query:
         path = "{}?{}".format(path, url_parts.query)
 
-    headers["Host"] = url_parts.host
-    if url_parts.port not in (80, 443):
-        headers["Host"] = "{}:{}".format(url_parts.host, url_parts.port)
+    headers["Host"] = format_host(url_parts)
 
     headers["User-Agent"] = DEFAULT_USER_AGENT
     headers["Connection"] = "close"
@@ -40,10 +38,6 @@ def build(method, url_parts, user_headers=None, body=None, content_type=None):
         request = request.encode("latin-1") + body
     else:
         request = request.encode("latin-1")
-
-    debug_print("--- Request ---")
-    debug_print(request.decode("latin-1", errors="replace"))
-    debug_print("---------------")
 
     return request
 
