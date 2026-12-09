@@ -12,6 +12,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["homework/hw3/server.py", "8013"],
       "port": 8013
+    },
+    {
+      "name": "kinmen-trip",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd homework/hw7/kinmen-trip && exec npx wrangler dev --port 8787 --ip 127.0.0.1"],
+      "port": 8787
     }
   ]
 }

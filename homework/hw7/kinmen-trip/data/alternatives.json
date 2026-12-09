@@ -1,0 +1,55 @@
+{
+  "ships": [
+    {
+      "route_id": "KMXM",
+      "name": "小三通：金門（水頭）→ 廈門（五通）",
+      "from": "水頭碼頭（金門港旅運中心）",
+      "then": "抵達廈門後轉往高崎機場，搭兩岸航班飛松山／桃園／臺中／高雄",
+      "requires": "台胞證（臺灣居民來往大陸通行證）",
+      "official": "https://www.motcmpb.gov.tw/Information?SiteId=1&NodeId=543",
+      "pier": {
+        "name": "水頭碼頭",
+        "lat": 24.4157,
+        "lng": 118.2871
+      },
+      "port": {
+        "name": "廈門五通碼頭",
+        "lat": 24.5334,
+        "lng": 118.1887
+      }
+    },
+    {
+      "route_id": "KMQZ",
+      "name": "小三通：金門（水頭）→ 泉州（石井）",
+      "from": "水頭碼頭（金門港旅運中心）",
+      "then": "抵達泉州後可轉往泉州晉江機場",
+      "requires": "台胞證（臺灣居民來往大陸通行證）",
+      "official": "https://www.motcmpb.gov.tw/Information?SiteId=1&NodeId=543",
+      "pier": {
+        "name": "水頭碼頭",
+        "lat": 24.4157,
+        "lng": 118.2871
+      },
+      "port": {
+        "name": "泉州石井碼頭",
+        "lat": 24.6332,
+        "lng": 118.4287
+      }
+    }
+  ],
+  "airports": {
+    "KNH": {"name": "金門尚義機場", "lat": 24.4357, "lng": 118.3684, "station": "467110", "county": "金門縣", "tdx_city": "KinmenCounty", "places": [{"name": "金門大學", "lat": 24.4452, "lng": 118.327}, {"name": "金城車站", "lat": 24.4331, "lng": 118.3201}, {"name": "山外車站", "lat": 24.4423, "lng": 118.4143}, {"name": "水頭碼頭", "lat": 24.4157, "lng": 118.2871}]},
+    "TSA": {"name": "臺北松山機場", "lat": 25.0639, "lng": 121.5502, "station": "466920", "county": "臺北市", "flight_min": 70, "tdx_city": "Taipei", "places": [{"name": "臺北車站", "lat": 25.0477, "lng": 121.5171}]},
+    "TPE": {"name": "桃園機場", "lat": 25.0777, "lng": 121.2328, "station": "467050", "county": "桃園市"},
+    "RMQ": {"name": "臺中清泉崗機場", "lat": 24.2556, "lng": 120.6005, "station": "467490", "county": "臺中市", "flight_min": 55, "tdx_city": "Taichung", "places": [{"name": "臺中車站", "lat": 24.1371, "lng": 120.6869}, {"name": "高鐵臺中站", "lat": 24.1101, "lng": 120.614}]},
+    "CYI": {"name": "嘉義機場", "lat": 23.4618, "lng": 120.3928, "station": "467480", "county": "嘉義縣"},
+    "TNN": {"name": "臺南機場", "lat": 22.9479, "lng": 120.2157, "station": "467410", "county": "臺南市", "flight_min": 50, "tdx_city": "Tainan", "places": [{"name": "臺南車站", "lat": 22.9973, "lng": 120.2138}, {"name": "高鐵臺南站", "lat": 22.9247, "lng": 120.2864}]},
+    "KHH": {"name": "高雄機場", "lat": 22.571, "lng": 120.3449, "station": "467441", "county": "高雄市", "flight_min": 55, "tdx_city": "Kaohsiung", "places": [{"name": "高雄車站", "lat": 22.6394, "lng": 120.304}, {"name": "高鐵左營站", "lat": 22.6871, "lng": 120.3077}]},
+    "PIF": {"name": "屏東機場", "lat": 22.7002, "lng": 120.4818, "station": "467441", "county": "屏東縣"},
+    "MZG": {"name": "澎湖馬公機場", "lat": 23.5687, "lng": 119.628, "station": "467350", "county": "澎湖縣"},
+    "LZN": {"name": "馬祖南竿機場", "lat": 26.1598, "lng": 119.9582, "station": "467990", "county": "連江縣"},
+    "MFK": {"name": "馬祖北竿機場", "lat": 26.2241, "lng": 120.0028, "station": "467990", "county": "連江縣"},
+    "HUN": {"name": "花蓮機場", "lat": 24.0231, "lng": 121.6178, "station": "466990", "county": "花蓮縣"},
+    "TTT": {"name": "臺東豐年機場", "lat": 22.755, "lng": 121.1018, "station": "467660", "county": "臺東縣"}
+  }
+}
