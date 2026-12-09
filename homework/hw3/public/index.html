@@ -1065,7 +1065,7 @@ function renderPlan() {
       const spare = toAirport ? Math.round((new Date(`${p.arriveAt}:00+08:00`) - new Date(`${r.date}T${r.end}:00+08:00`)) / 60000) : null;
       return `<div class="opt ${i === p.pick ? "on" : ""}" data-opt="${i}">
         <b>${toAirport ? "最晚 " : ""}${esc(r.start)} 出發 → ${esc(r.end)} 抵達</b>　${r.minutes} 分鐘${spare != null ? `　<span class="muted">（提早 ${spare} 分到）</span>` : ""}
-        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div>
+        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${walkMin(r) ? `　步行共 ${walkMin(r)} 分` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div>
         ${isDetour(p, r) ? `<div class="muted">⚠️ 繞經小金門再搭船</div>` : ""}</div>`;
     }).join("");
     h += stepsHtml(p.result.routes[p.pick], p.rt[`${p.pick}`]);
@@ -1077,6 +1077,9 @@ function renderPlan() {
   $("planView").innerHTML = h;
   $("planBack").addEventListener("click", endPlan);
 }
+
+// 一種走法總共要走幾分鐘的路（起點走到站牌、轉乘換站、下車走到終點加起來）
+const walkMin = (r) => r.legs.filter((l) => l.type === "pedestrian").reduce((n, l) => n + l.minutes, 0);
 
 // 一種走法的每一步
 // ends：島上交通用的頭尾文字 { head, tail, walkTo }；沒給就照航班規劃（機場 ⇄ 地點）
@@ -1268,7 +1271,7 @@ function renderTrip() {
       const detour = inKinmen(t.from) && inKinmen(t.to) && !onLieyu(t.from) && !onLieyu(t.to) && r.legs.some((l) => l.mode === "Ferry");
       return `<div class="opt ${i === t.pick ? "on" : ""}" data-topt="${i}">
         <b>${arrive ? "最晚 " : ""}${esc(r.start)} 出發 → ${esc(r.end)} 抵達</b>　${r.minutes} 分鐘
-        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div>
+        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${walkMin(r) ? `　步行共 ${walkMin(r)} 分` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div>
         ${detour ? `<div class="muted">⚠️ 繞經小金門再搭船，建議改搭計程車</div>` : ""}</div>`;
     }).join("");
     const r = t.result.routes[t.pick];

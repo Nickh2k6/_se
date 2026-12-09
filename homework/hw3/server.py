@@ -627,7 +627,11 @@ def api_weather():
 
 ROUTING_URL = "https://tdx.transportdata.tw/api/maas/routing"
 ROUTE_TTL = 600            # 同樣的起訖點和出發時間，10 分鐘內直接用上次的結果
-WALK_LIMIT_MIN = 30        # 下機後、到目的地前最多步行幾分鐘（太短會連機場到公車站都走不到）
+# 起點、終點兩端最多各步行幾分鐘：15 和 30 分鐘各查一次再合併。
+# 只用 30 分鐘，TDX 偏好「走 25 分鐘到遠處站牌、坐一班車不用轉乘」，不給「附近站牌上車再轉乘」；
+# 只用 15 分鐘，地點離站牌遠、或那個時段附近站牌剛好沒車時會查不到。兩種都列出來，讓使用者比較步行時間
+WALK_LIMITS_MIN = (15, 30)
+ROUTE_MAX = 4              # 合併後最多列幾種走法
 _route_cache = {}          # 只放記憶體：(起點, 終點, 出發時間) → (查詢時間, 結果)
 TDX_CITIES = {"Taipei", "NewTaipei", "Taichung", "Tainan", "Kaohsiung", "KinmenCounty"}
 
@@ -701,32 +705,63 @@ def api_route(query):
     if hit and time.time() - hit[0] < ROUTE_TTL:
         return hit[1]
 
+    routes, seen = [], set()
+    for walk in WALK_LIMITS_MIN:
+        for r in ask_routes(origin, dest, mode, when, now, walk):
+            # 兩次查詢常給出同一種走法：出發、抵達時間和搭的車都一樣就只留一個
+            same = (r["date"], r["start"], r["end"], tuple(l.get("name", "") for l in r["legs"] if l["type"] == "transit"))
+            if same not in seen:
+                seen.add(same)
+                routes.append(r)
+    if mode == "arrive":
+        routes.sort(key=lambda r: (r["date"], r["start"]), reverse=True)  # 越晚出發越好（還能準時到）
+    else:
+        # 越早到的排越前面（TDX 給的順序不一定，曾把晚 30 分鐘到的排第一）；一樣時間到的，走比較少路的排前面
+        routes.sort(key=lambda r: (datetime.strptime(r["date"] + r["start"], "%Y-%m-%d%H:%M") + timedelta(minutes=r["minutes"]),
+                                   sum(l["minutes"] for l in r["legs"] if l["type"] == "pedestrian")))
+    result = {"mode": mode, mode: when.strftime("%Y-%m-%dT%H:%M"), "routes": routes[:ROUTE_MAX]}
+    _route_cache[key] = (time.time(), result)
+    if len(_route_cache) > 300:  # 避免記憶體一直長大：太多就清掉最舊的一半
+        for k in sorted(_route_cache, key=lambda k: _route_cache[k][0])[:150]:
+            _route_cache.pop(k, None)
+    return result
+
+
+def ask_routes(origin, dest, mode, when, now, walk):
+    """用某個步行上限（分鐘）問 TDX，回傳能用的走法（已整理成前端格式，還沒排序）。"""
     limit = when.strftime("%Y-%m-%dT%H:%M")
     now_text = now.strftime("%Y-%m-%dT%H:%M")
     ask = when  # 實際拿去問 TDX 的時間
+    routes = []
     for attempt in range(2):
         params = {"origin": "%s,%s" % origin, "destination": "%s,%s" % dest, "gc": "1.0", "top": "3",
                   "transit": "3,4,5,6,7,8,9", "transfer_time": "0,60",
                   # TDX 的參數名稱：出發是 depart、抵達是 arrival（試過 arrive 會回 400）
                   ("arrival" if mode == "arrive" else "depart"): ask.strftime("%Y-%m-%dT%H:%M:%S"),
-                  "first_mile_mode": "0", "first_mile_time": str(WALK_LIMIT_MIN),
-                  "last_mile_mode": "0", "last_mile_time": str(WALK_LIMIT_MIN)}
+                  "first_mile_mode": "0", "first_mile_time": str(walk),
+                  "last_mile_mode": "0", "last_mile_time": str(walk)}
         d = tdx_get(ROUTING_URL + "?" + urllib.parse.urlencode(params))
         if d.get("result") != "success":
             raise RuntimeError("TDX 路線規劃回傳失敗")
         raw = d.get("data", {}).get("routes", [])
-        routes = []
         for r in raw:
             start, end = r.get("start_time", "")[:16], r.get("end_time", "")[:16]
             if mode == "depart" and start < limit:
-                continue  # TDX 有時會給比出發時間更早的走法（例如飛機還沒降落就要出發），不能用
+                continue  # TDX 常給比出發時間早 10 多分鐘的走法（那班車已經開走了），不能用
             if mode == "arrive" and (end > limit or start < now_text):
                 continue  # 會遲到的、或要在過去就出發的走法不能用
             try:
                 routes.append(summarize_route(r))
             except (KeyError, TypeError):
                 pass  # 格式不對的那一種走法就略過
-        if mode == "depart" or routes or not raw or attempt == 1:
+        if mode == "depart":
+            if len(routes) >= 2 or attempt == 1:
+                break
+            # TDX 的「指定出發時間」也不嚴格：問 10:00 出發，常只給 09:47 出發的走法（全被上面濾掉）。
+            # 能用的不到 2 種時，改問晚 10 分鐘再查一次，通常就會給出 10:00 之後才出發的走法
+            ask = when + timedelta(minutes=10)
+            continue
+        if routes or not raw or attempt == 1:
             break
         # TDX 的「指定抵達時間」不嚴格：要 10:20 到，常給 10:31 才到的走法（大概沒算最後走進機場那段）。
         # 全部都遲到時，把時間往前挪「最晚那條遲到的分鐘數」，再問一次（最多多問一次）
@@ -735,17 +770,7 @@ def api_route(query):
         ask = when - timedelta(minutes=math.ceil(late_min / 5) * 5)
         if late_min <= 0 or ask < now + timedelta(minutes=10):
             break  # 挪了之後已經來不及，就不用再問
-    if mode == "arrive":
-        routes.sort(key=lambda r: (r["date"], r["start"]), reverse=True)  # 越晚出發越好（還能準時到）
-    else:
-        # 越早到的排越前面（TDX 給的順序不一定，曾把晚 30 分鐘到的排第一）
-        routes.sort(key=lambda r: datetime.strptime(r["date"] + r["start"], "%Y-%m-%d%H:%M") + timedelta(minutes=r["minutes"]))
-    result = {"mode": mode, mode: when.strftime("%Y-%m-%dT%H:%M"), "routes": routes}
-    _route_cache[key] = (time.time(), result)
-    if len(_route_cache) > 300:  # 避免記憶體一直長大：太多就清掉最舊的一半
-        for k in sorted(_route_cache, key=lambda k: _route_cache[k][0])[:150]:
-            _route_cache.pop(k, None)
-    return result
+    return routes
 
 
 # ---------- 未來日期的航班（TDX 定期航班時刻表） ----------
