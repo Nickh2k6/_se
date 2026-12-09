@@ -688,9 +688,9 @@ const ROAD_FACTOR = [1.2, 1.5];  // 實際路程大約是直線距離的 1.2～1
 const TAXI_KMH = 35;             // 金門市區加郊區的平均車速（公里／小時），粗估用
 const CALL_MIN = 10;             // 叫車、等車多留幾分鐘
 
-// 跳錶金額：起跳＋超過 1 公里後每 200 公尺加 5 元（塞車的計時費另計）
-function taxiFare(meters) {
-  return KM_TAXI.base + Math.max(0, Math.ceil((meters - KM_TAXI.base_m) / KM_TAXI.step_m)) * KM_TAXI.step;
+// 跳錶金額：起跳＋超過起跳里程後每一段加錢（塞車的計時費另計）；rate 沒給就用金門的運價
+function taxiFare(meters, rate = KM_TAXI) {
+  return rate.base + Math.max(0, Math.ceil((meters - rate.base_m) / rate.step_m)) * rate.step;
 }
 
 // 計程車估算：用直線距離推估路程、日間／夜間車資、車程（都是「最少～最多」兩個數字）
@@ -705,6 +705,59 @@ function taxiEstimate(p) {
 const range = ([a, b]) => (a === b ? `${a}` : `${a}～${b}`);
 // 「時:分」，不是今天就在前面加日期
 const whenText = (iso) => (iso.slice(0, 10) === twNow().slice(0, 10) ? iso.slice(11) : `${dayLabel(iso.slice(0, 10))} ${iso.slice(11)}`);
+
+// 整趟行程用：各機場所在城市的計程車運價（2026/12 查證）
+// 臺灣本島四都都是「起跳 85 元含 1.25 公里，之後每 200 公尺 5 元」，夜間（23:00～06:00）加價方式不同
+// 嘉義、澎湖沒有找到可靠的公告，只估車程、不估車資
+const TAXI_RATES = {
+  KNH: { ...KM_TAXI, city: "金門縣政府", night: { mult: KM_TAXI.night }, nightText: "夜間加 2 成，春節全天比照夜間" },
+  TSA: { city: "臺北市政府", base: 85, base_m: 1250, step: 5, step_m: 200, night: { add: 20 }, nightText: "夜間每趟加 20 元",
+         source: "https://www.pto.gov.taipei/" },
+  RMQ: { city: "臺中市政府", base: 85, base_m: 1250, step: 5, step_m: 200, night: { add: 20 }, nightText: "夜間每趟加 20 元",
+         source: "https://www.traffic.taichung.gov.tw/" },
+  TNN: { city: "臺南市政府", base: 85, base_m: 1250, step: 5, step_m: 200, night: { mult: 1.2 }, nightText: "夜間加 2 成",
+         source: "https://www.tainan.gov.tw/" },
+  KHH: { city: "高雄市政府", base: 85, base_m: 1250, step: 5, step_m: 200, night: { mult: 1.2 }, nightText: "夜間加 2 成",
+         source: "https://www.tbkc.gov.tw/" },
+};
+const TAXI_TRAFFIC = [1, 1.5];  // 開車路線服務算的是「路上沒車」的車程，乘上這個範圍把塞車算進去
+
+// 夜間車資：加成數（取到 5 元）或每趟加固定金額
+const nightFare = (fare, rate) => rate.night.mult ? Math.round(fare * rate.night.mult / 5) * 5 : fare + rate.night.add;
+// 「時:分」是不是在夜間加成時段（23:00～06:00）
+const isNight = (hhmm) => hhmm >= "23:00" || hhmm < "06:00";
+// 機場物件 → 代碼（KNH、TSA…）
+const apCodeOf = (ap) => Object.keys(lastAlt.airports).find((k) => lastAlt.airports[k] === ap);
+
+// 向後端要沿著道路的開車路線（後端再問 FOSSGIS 開車路線服務，並快取一個月）；查不到回傳 null
+const drivePaths = new Map();
+function fetchDrive(a, b) {
+  const key = `${a.lat},${a.lng}|${b.lat},${b.lng}`;
+  if (!drivePaths.has(key)) {
+    drivePaths.set(key, fetch(`/api/drive?from=${a.lat},${a.lng}&to=${b.lat},${b.lng}`)
+      .then((r) => r.json())
+      .then((d) => (d.path && d.path.length > 1 ? d : null))
+      .catch(() => null));
+  }
+  return drivePaths.get(key);
+}
+
+// 整趟行程的計程車估算：有開車路線就照道路距離算，沒有的話用直線距離推估
+// 回傳 { road: [公里, 公里], mins: [分, 分], fare: [元, 元] 或 null, rate, path, exact }
+function journeyTaxi(from, to, ap, drive) {
+  const rate = TAXI_RATES[apCodeOf(ap)] || null;
+  let road, mins;
+  if (drive) {
+    road = [drive.meters / 1000, drive.meters / 1000];
+    mins = TAXI_TRAFFIC.map((f) => Math.max(3, Math.ceil(drive.minutes * f)));
+  } else {
+    road = ROAD_FACTOR.map((f) => kmBetween(from, to) * f);
+    mins = road.map((d) => Math.max(5, Math.round(d / TAXI_KMH * 60)));
+  }
+  const fare = rate ? road.map((d) => taxiFare(d * 1000, rate)) : null;
+  const path = drive ? [[from.lat, from.lng], ...drive.path, [to.lat, to.lng]] : null;
+  return { road, mins, fare, rate, path, exact: !!drive };
+}
 
 // 只有金門機場的規劃才估計程車（臺灣各縣市費率不同）
 const canTaxi = (p) => p.apCode === "KNH" && p.spot && kmBetween(p.spot, p.ap) <= MAX_KM;
@@ -1217,9 +1270,16 @@ function walkPath(a, b, meters) {
 }
 
 // ---------- 🗺️ 整趟行程：出發地 → 機場 → 航班 → 降落 → 目的地 ----------
-// go：去機場那一段；after：降落後那一段。各自有 result（TDX 走法）、pick（選第幾種）、loading、error
+// go：去機場那一段；after：降落後那一段。各自有 result（TDX 走法）、pick（選第幾種，"taxi"＝搭計程車）、loading、error、
+// taxi（計程車估算：null＝還沒查、{loading: true}＝查詢中、其他＝journeyTaxi 的結果）
 const journeyToken = { go: 0, after: 0 };  // 每段各自計數，晚回來的舊結果就丟掉
-const blankSide = () => ({ result: null, loading: false, error: null, pick: 0 });
+const blankSide = () => ({ result: null, loading: false, error: null, pick: 0, taxi: null });
+const taxiReady = (s) => s.taxi && !s.taxi.loading;
+const pickedTaxi = (s) => s.pick === "taxi" && taxiReady(s);
+// 大眾運輸查完、沒有任何走法，而計程車估好了：自動選計程車
+function autoTaxi(s) {
+  if (!s.loading && taxiReady(s) && !(s.result && s.result.routes.length)) s.pick = "taxi";
+}
 
 // 找某天某班航班：今天用即時班表，其他日期用定期班表
 function findFlight(k, no, date) {
@@ -1298,6 +1358,7 @@ async function queryJourneySide(side) {
   renderPanel();
   drawJourney();
   if (!s.loading) return;
+  loadJourneyTaxi(side, J, s, token, spot, ap);
   const here = `${spot.lat},${spot.lng}`, airport = `${ap.lat},${ap.lng}`;
   const q = new URLSearchParams(go ? { from: here, to: airport, arrive: J.goAt } : { from: airport, to: here, depart: J.outAt });
   try {
@@ -1310,9 +1371,73 @@ async function queryJourneySide(side) {
     s.error = e.message;
   }
   s.loading = false;
+  autoTaxi(s);
   J.fit = side;  // 地圖框到剛查好的這一段
   renderPanel();
   drawJourney();
+}
+
+// 查計程車的開車路線（跟大眾運輸同時查），查好後估車程、車資
+async function loadJourneyTaxi(side, J, s, token, spot, ap) {
+  const [from, to] = side === "go" ? [spot, ap] : [ap, spot];
+  s.taxi = { loading: true };
+  const drive = await fetchDrive(from, to);
+  if (journey !== J || token !== journeyToken[side]) return;
+  s.taxi = journeyTaxi(from, to, ap, drive);
+  autoTaxi(s);
+  if (s.pick === "taxi") J.fit = side;
+  renderPanel();
+  drawJourney();
+}
+
+// 計程車的時間：去機場＝最晚幾點上車、幾點叫車；降落後＝走出機場上車、大約幾點到
+function journeyTaxiTimes(side) {
+  const J = journey, t = J[side].taxi;
+  const at = (iso, m) => addMinutes(iso.slice(0, 10), iso.slice(11), m);
+  if (side === "go") {
+    const board = at(J.goAt, -t.mins[1]);  // 用最久的車程算，比較保險
+    return { board, call: at(board, -CALL_MIN), arrive: [J.goAt, J.goAt] };
+  }
+  return { board: J.outAt, arrive: t.mins.map((m) => at(J.outAt, m)) };
+}
+
+// 車資文字：上車時間在夜間就用夜間運價；沒有當地運價就請看跳錶
+function journeyFareText(t, board) {
+  if (!t.fare) return "車資以跳錶為準";
+  return isNight(board.slice(11))
+    ? `車資約 ${range(t.fare.map((x) => nightFare(x, t.rate)))} 元（夜間）`
+    : `車資約 ${range(t.fare)} 元`;
+}
+const kmText = (t) => `${t.exact ? "" : "約 "}${range(t.road.map((d) => d.toFixed(1)))} 公里`;
+
+// 「🚕 計程車」選項卡片＋選了之後的運價說明
+function journeyTaxiOptHtml(side) {
+  const J = journey, s = J[side], t = s.taxi, go = side === "go";
+  if (!t) return "";
+  if (t.loading) return `<div class="muted">🚕 查詢計程車路線中…</div>`;
+  const tm = journeyTaxiTimes(side), hm = (iso) => iso.slice(11);
+  let h = `<div class="opt ${s.pick === "taxi" ? "on" : ""}" data-jopt="${side}|taxi">
+      <b>🚕 計程車：${go ? `最晚 ${hm(tm.board)} 上車 → ${hm(J.goAt)} 前抵達` : `${hm(tm.board)} 上車 → 約 ${range(tm.arrive.map(hm))} 抵達`}</b>　${range(t.mins)} 分鐘
+      <div class="muted">路程${kmText(t)}　${journeyFareText(t, tm.board)}</div></div>`;
+  if (s.pick === "taxi") {
+    const r = t.rate;
+    h += `<div class="muted">${r ? `依<a href="${r.source}" target="_blank" rel="noopener">${r.city}公告運價 ↗</a>（起跳 ${r.base} 元含 ${r.base_m / 1000} 公里，之後每 ${r.step_m} 公尺 ${r.step} 元；${r.nightText}，夜間是 23:00～06:00）`
+        : "這裡沒有找到當地公告的計程車運價，只估車程"}${t.exact ? "，路程照 OpenStreetMap 的道路距離" : "，路程用直線距離推估"}；車程已多算塞車可能多出的時間，塞車的計時費另計，實際以跳錶為準。${r === TAXI_RATES.KNH ? `金門計程車依法要按錶收費，遇到喊價可向縣府觀光處交通行政科 <a href="tel:${KM_TAXI.report}">${KM_TAXI.report}</a> 反映。` : ""}</div>`;
+  }
+  return h;
+}
+
+// 整趟時間軸裡計程車那一段
+function journeyTaxiStepsHtml(side) {
+  const J = journey, t = J[side].taxi, tm = journeyTaxiTimes(side), w = (iso) => esc(whenText(iso));
+  const ride = `<li class="ride" style="border-left-color:#d4a017"><span class="ic">🚕</span><b>${side === "go" ? "最晚 " : ""}${w(tm.board)} 搭計程車</b>
+    <span class="muted">（車程約 ${range(t.mins)} 分鐘、${kmText(t)}、${journeyFareText(t, tm.board)}）</span></li>`;
+  if (side === "go") {
+    return `<ul class="steps"><li><span class="ic">🏠</span>${w(tm.call)} 從${esc(J.from.name)}叫車（多留 ${CALL_MIN} 分鐘等車）</li>${ride}
+      <li><span class="ic">🧳</span>${w(J.goAt)} 前抵達${esc(J.depAp.name)}，去櫃檯報到</li></ul>`;
+  }
+  return `<ul class="steps"><li><span class="ic">✈️</span>${w(tm.board)} 走出${esc(J.arrAp.name)}，到計程車招呼站排班上車</li>${ride}
+    <li><span class="ic">📍</span>約 ${esc(range(tm.arrive.map((x) => x.slice(11))))} 抵達${esc(J.to.name)}</li></ul>`;
 }
 
 // 📍 目前位置（只用在出發地）
@@ -1366,24 +1491,20 @@ function journeySideHtml(side) {
     `<button data-jplace="${side}|${i}" class="${spot && spot.name === pl.name ? "on" : ""}">${esc(pl.name)}</button>`).join("")
     + (go ? `<button data-jlocate="1" class="${spot && spot.name === "目前位置" ? "on" : ""}">${J.locating ? "定位中…" : "📍 目前位置"}</button>` : "");
   let h = `<div class="jsec"><h3><span>${go ? `① 從哪裡出發去${esc(ap.name)}` : `② 降落${esc(ap.name)}後要去哪`}</span>
-      ${s.result && s.result.routes.length ? `<button class="jzoom" data-jzoom="${side}">🔍 地圖看這段</button>` : ""}</h3>
+      ${(s.result && s.result.routes.length) || taxiReady(s) ? `<button class="jzoom" data-jzoom="${side}">🔍 地圖看這段</button>` : ""}</h3>
     <div class="muted">${go ? `<b>${esc(whenText(J.goAt))}</b> 前要到機場（${esc(J.goHow)}）` : `預估 <b>${esc(whenText(J.outAt))}</b> 走出機場（${esc(J.outHow)}）`}</div>
     <div class="presets">${presets}</div>
     <div class="muted">${spot ? `目前：<b>${esc(spot.name)}</b>　` : ""}也可以在地圖上${esc(ap.name)}附近點一下</div>`;
   if (s.loading) h += `<p class="muted">規劃中…（查詢交通部 TDX，可能要幾秒）</p>`;
   else if (s.error) h += `<p class="alert">無法規劃：${esc(s.error)}</p>`;
   else if (s.result && !s.result.routes.length) {
-    h += `<p class="alert">${go ? "查不到能準時到機場的大眾運輸" : "這個時間查不到大眾運輸的走法"}（可能還沒發車、已經收班，或地點離站牌太遠），建議改搭計程車。</p>`;
+    h += `<p class="alert">${go ? "查不到能準時到機場的大眾運輸" : "這個時間查不到大眾運輸的走法"}（可能還沒發車、已經收班，或地點離站牌太遠），建議改搭計程車${taxiReady(s) ? "（已幫你選下面的計程車）" : ""}。</p>`;
   } else if (s.result) {
     h += s.result.routes.map((r, i) => `<div class="opt ${i === s.pick ? "on" : ""}" data-jopt="${side}|${i}">
         <b>${go ? "最晚 " : ""}${esc(r.start)} 出發 → ${esc(r.end)} 抵達</b>　${r.minutes} 分鐘
         <div class="muted">${ridesText(r) || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${walkMin(r) ? `　步行共 ${walkMin(r)} 分` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div></div>`).join("");
   }
-  // 金門機場這一段：另外估計程車（臺灣各縣市費率不同，目前只做金門）
-  if (spot && ap === lastAlt.airports.KNH && kmBetween(spot, ap) <= MAX_KM) {
-    const t = taxiEstimate({ spot, ap });
-    h += `<div class="muted">🚕 改搭計程車：車程約 ${range(t.mins)} 分鐘，車資約 ${range(t.fare)} 元（日間）</div>`;
-  }
+  h += journeyTaxiOptHtml(side);  // 🚕 計程車也是一個選項
   return h + `</div>`;
 }
 
@@ -1391,17 +1512,18 @@ function journeySideHtml(side) {
 function journeyLineHtml() {
   const J = journey, f = J.flight;
   const g = J.go.result && J.go.result.routes[J.go.pick], a = J.after.result && J.after.result.routes[J.after.pick];
-  if (!g && !a) return "";
+  const gTaxi = pickedTaxi(J.go), aTaxi = pickedTaxi(J.after);
+  if (!g && !a && !gTaxi && !aTaxi) return "";
   let h = `<h3>🧭 整趟時間軸</h3><div class="jline">`;
-  h += g ? stepsHtml(g, null, { head: `<span class="ic">🏠</span>${esc(g.start)} 從${esc(J.from.name)}出發`,
+  h += gTaxi ? journeyTaxiStepsHtml("go") : g ? stepsHtml(g, null, { head: `<span class="ic">🏠</span>${esc(g.start)} 從${esc(J.from.name)}出發`,
                                  tail: `<span class="ic">🧳</span>${esc(g.end)} 抵達${esc(J.depAp.name)}，去櫃檯報到`, walkTo: "機場" })
          : `<ul class="steps"><li><span class="ic">🏠</span><span class="muted">還沒選出發地（或查不到走法）</span></li></ul>`;
   h += `<ul class="steps jflight"><li><span class="ic">🛫</span><b>${J.guessTakeoff ? "約 " : ""}${esc(J.takeoff.slice(11))} ${esc(f.flight)} 從${esc(J.depAp.name)}起飛</b>（${esc(f.airline)}，${J.word}時間）</li>
     <li><span class="ic">🛬</span>${J.guessLanding ? "約 " : ""}${esc(J.landing.slice(11))} 抵達${esc(J.arrAp.name)}，下機領行李約 ${BAGGAGE_MIN} 分</li></ul>`;
-  h += a ? stepsHtml(a, null, { head: `<span class="ic">✈️</span>${esc(a.start)} 從${esc(J.arrAp.name)}出發`,
+  h += aTaxi ? journeyTaxiStepsHtml("after") : a ? stepsHtml(a, null, { head: `<span class="ic">✈️</span>${esc(a.start)} 從${esc(J.arrAp.name)}出發`,
                                  tail: `<span class="ic">📍</span>${esc(a.end)} 抵達${esc(J.to.name)}`, walkTo: "目的地" })
          : `<ul class="steps"><li><span class="ic">📍</span><span class="muted">還沒選降落後的目的地（或查不到走法）</span></li></ul>`;
-  return h + `</div><p class="muted">路線與時刻來自交通部 TDX 路線規劃，依表定班表計算；起降時間有「約」的是用飛行時間推算。實際以航空公司和業者公告為準。</p>`;
+  return h + `</div><p class="muted">路線與時刻來自交通部 TDX 路線規劃，依表定班表計算；計程車路線來自 FOSSGIS 開車路線服務（OpenStreetMap 道路資料）。起降時間有「約」的是用飛行時間推算。實際以航空公司和業者公告為準。</p>`;
 }
 
 function renderJourney() {
@@ -1410,7 +1532,7 @@ function renderJourney() {
     <h2>🗺️ ${esc(f.flight)} 整趟行程</h2>
     <div class="muted">${esc(dayLabel(f.date))}　${esc(J.depAp.name)} → ${esc(J.arrAp.name)}　${esc(f.airline)}　${live ? statusBadge(live) + fullBadge(live) : ""}</div>`;
   h += journeyAlertHtml(J) + journeySideHtml("go") + journeySideHtml("after") + journeyLineHtml();
-  const ok = (s) => s.result && s.result.routes.length;
+  const ok = (s) => (s.result && s.result.routes.length) || pickedTaxi(s);
   if (ok(J.go) || ok(J.after)) h += `<button class="save-btn" data-save="journey">📌 把整趟行程存成紀錄</button>`;
   $("journeyView").innerHTML = h;
 }
@@ -1433,9 +1555,20 @@ function drawJourney(fitAll) {
   const pts = { go: [[J.depAp.lat, J.depAp.lng]], after: [[J.arrAp.lat, J.arrAp.lng]] };
   if (J.from) { dot(J.from, "#16a34a", `🏠 ${J.from.name}`); pts.go.push([J.from.lat, J.from.lng]); }
   if (J.to) { dot(J.to, "#d63131", `📍 ${J.to.name}`); pts.after.push([J.to.lat, J.to.lng]); }
-  const g = J.go.result && J.go.result.routes[J.go.pick], a = J.after.result && J.after.result.routes[J.after.pick];
-  if (g) drawLegs(layer, g.legs, pts.go);
-  if (a) drawLegs(layer, a.legs, pts.after);
+  for (const side of ["go", "after"]) {
+    const s = J[side];
+    if (pickedTaxi(s)) {
+      const t = s.taxi, ends = side === "go" ? [J.from, J.depAp] : [J.arrAp, J.to];
+      const line = t.path || ends.map((p) => [p.lat, p.lng]);
+      // 查到道路路線畫實線；查不到只能畫直線，用虛線表示只是大概方向
+      L.polyline(line, { color: "#d4a017", weight: 5, opacity: 0.9, dashArray: t.path ? null : "8 8" })
+        .bindTooltip(`🚕 計程車 ${range(t.mins)} 分鐘`, { sticky: true }).addTo(layer);
+      pts[side].push(...line);
+    } else {
+      const r = s.result && s.result.routes[s.pick];
+      if (r) drawLegs(layer, r.legs, pts[side]);
+    }
+  }
   if (fitAll) fitMap([...pts.go, ...pts.after], { maxZoom: 9 });
   else if (J.fit) { fitMap(pts[J.fit], { maxZoom: 15 }); J.fit = null; }
 }
@@ -2706,7 +2839,7 @@ $("panel").addEventListener("click", (e) => {
     }
     if (d.jopt) {
       const [side, i] = d.jopt.split("|");
-      journey[side].pick = +i;
+      journey[side].pick = i === "taxi" ? "taxi" : +i;
       journey.fit = side;
       renderPanel();
       return drawJourney();

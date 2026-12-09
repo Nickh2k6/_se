@@ -3,6 +3,7 @@
 
 import { BadRequest, errText } from './common.js';
 import { apiBusRealtime } from './bus.js';
+import { apiDrive } from './drive.js';
 import { apiAlternatives, apiFerry } from './ferry.js';
 import { apiSchedule, apiStatus } from './flights.js';
 import { apiPlaces } from './places.js';
@@ -19,6 +20,7 @@ const ROUTES = {
   '/api/route': (env, query) => apiRoute(env, query),
   '/api/bus_realtime': (env, query) => apiBusRealtime(env, query),
   '/api/walk': (env, query) => apiWalk(env, query),
+  '/api/drive': (env, query) => apiDrive(env, query),
   '/api/alternatives': (env) => apiAlternatives(env),
   '/api/ferry': (env, query) => apiFerry(env, query),
 };
