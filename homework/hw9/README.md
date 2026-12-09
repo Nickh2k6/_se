@@ -3,6 +3,14 @@
 > 軟體工程 hw9：用 AI 寫一本給初學者的技術入門書。
 > 範例程式使用 **Google Gemini API**，全部在 **Google Colab** 執行。
 
+## Colab 實作筆記
+
+👉 [hw9 實作筆記（Google Colab）](https://colab.research.google.com/drive/1lwzSNVTYzJp1NysB0KAYrMXZ_bd6J56a?usp=sharing)
+
+- 照著第 0～11 章一段一段跑完的程式，每段前面有白話筆記，後面有實際執行結果，最後有全書總結。
+- 連結只開放**檢視**：可以直接看程式和輸出，但不能修改。
+- 想自己執行：選單「檔案 → 在雲端硬碟中儲存副本」，再到左邊鑰匙圖示加入自己的 `GEMINI_API_KEY`，最後選「執行階段 → 全部執行」。
+
 ## 檔案說明
 
 | 檔案 | 內容 |
