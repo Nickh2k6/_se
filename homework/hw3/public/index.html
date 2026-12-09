@@ -154,6 +154,7 @@
   .s-cancelled { background: #fde2e2; color: var(--red); } .s-delayed { background: #fdebd8; color: var(--orange); }
   .s-done { background: #e8ecf0; color: #5b6673; } .s-ontime { background: #dcf3e4; color: var(--green); }
   .s-changed, .s-boarding { background: #e0eaff; color: var(--blue); }
+  .s-full { background: #fde2e2; color: var(--red); margin-left: 4px; }
   .s-planned { background: #eef0f3; color: #5b6673; }
   .booking { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 13px; }
   .booking a { border: 1px solid var(--blue); color: var(--blue); border-radius: 16px; padding: 2px 12px; text-decoration: none; background: #fff; }
@@ -341,6 +342,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hm = (iso) => iso ? iso.slice(11, 16) : "";
 const statusBadge = (f) => `<span class="badge s-${f.status}">${esc(f.label || f.remark || STATUS_TEXT[f.status])}</span>`;
+
+// 官網「訂位狀態」：客滿時的寫法不確定（客滿、額滿、滿、候補），只要有「滿」或「候補」就當作沒位子
+const isFull = (f) => /滿|候補/.test(f.booking || "");
+// 客滿：在航班號旁邊顯示紅色標籤，跟延誤、取消一樣顯眼
+const fullBadge = (f) => isFull(f) ? `<span class="badge s-full" title="官網訂位狀態：${esc(f.booking)}">🈵 ${esc(f.booking)}</span>` : "";
+// 不是客滿的訂位狀態：放在第二行，前面加「訂位：」；關櫃用一般顏色，其他（例如還有位子）用綠色
+const bookingText = (f) => !f.booking || isFull(f) ? ""
+  : `訂位：<span class="${/關櫃/.test(f.booking) ? "" : "seat"}">${esc(f.booking)}</span>`;
 const isNarrow = () => window.innerWidth <= 900;
 
 // ---------- 載入資料 ----------
@@ -554,8 +563,7 @@ function flightRow(f, k) {
   const today = state.now.slice(0, 10);
   const place = k === "departures" ? `往 ${f.airport_name}` : `從 ${f.airport_name}`;
   const time = f.actual ? `實際 ${esc(f.actual)}` : f.estimated ? `預計 ${esc(f.estimated)}` : "";
-  const booking = f.booking ? `<span class="${/客滿|關櫃/.test(f.booking) ? "" : "seat"}">${esc(f.booking)}</span>` : "";
-  const sub = [esc(f.airline), place, time, f.gate ? `登機門 ${esc(f.gate)}` : "", booking].filter(Boolean).join(" · ");
+  const sub = [esc(f.airline), place, time, f.gate ? `登機門 ${esc(f.gate)}` : "", bookingText(f)].filter(Boolean).join(" · ");
   const id = esc(k + "|" + f.flight + "|" + f.date);
   const planBtn = (canGo(f, k) ? `<button class="plan-btn" data-plan="to|${id}">🧳 怎麼去機場</button>` : "")
     + (canPlan(f, k) ? `<button class="plan-btn" data-plan="from|${id}">🚌 降落後怎麼走</button>` : "");
@@ -563,7 +571,7 @@ function flightRow(f, k) {
   const pin = `<button class="pin ${pinned ? "on" : ""}" data-pin="${id}" title="${pinned ? "從我的紀錄移除" : "加入我的紀錄"}">📌</button>`;
   return `<div class="fl ${f.status === "done" ? "past" : ""}">
     ${f.status === "planned" ? "<span></span>" : `<button class="star ${tracked.includes(f.flight) ? "on" : ""}" data-flight="${esc(f.flight)}" title="追蹤這班">★</button>`}
-    <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${pin}${planBtn}</div>
+    <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${fullBadge(f)}${pin}${planBtn}</div>
     <div class="sub">${sub}</div></div>`;
 }
 
@@ -846,7 +854,7 @@ function renderTracked() {
     const f = findFlight(no);
     if (!f) return `<div class="chip"><b>${esc(no)}</b><div class="muted">今天的航班表裡找不到這班</div></div>`;
     const route = state.departures.includes(f) ? `金門 → ${f.airport_name}` : `${f.airport_name} → 金門`;
-    return `<div class="chip"><b>${esc(no)}</b> ${statusBadge(f)}<div class="muted">${esc(route)}　預定 ${esc(f.scheduled)}${f.actual ? "　實際 " + esc(f.actual) : ""}</div></div>`;
+    return `<div class="chip"><b>${esc(no)}</b> ${statusBadge(f)}${fullBadge(f)}<div class="muted">${esc(route)}　預定 ${esc(f.scheduled)}${f.actual ? "　實際 " + esc(f.actual) : ""}</div></div>`;
   }).join("");
 }
 
@@ -1770,7 +1778,7 @@ function flightLiveHtml(rec) {
   const f = state[r.k].find((x) => x.flight === r.no && x.date === r.date);
   if (!f) return `<p class="muted">今天的航班表裡找不到這班（可能停飛或改了班號），請回航班總覽確認。</p>`;
   const time = f.actual ? `實際 ${esc(f.actual)}` : f.estimated ? `預計 ${esc(f.estimated)}` : "";
-  return `<div class="taxi"><b>目前狀態</b>　${statusBadge(f)}　表定 ${esc(f.scheduled)}${time ? `　${time}` : ""}${f.gate ? `　登機門 ${esc(f.gate)}` : ""}
+  return `<div class="taxi"><b>目前狀態</b>　${statusBadge(f)}${fullBadge(f)}　表定 ${esc(f.scheduled)}${time ? `　${time}` : ""}${f.gate ? `　登機門 ${esc(f.gate)}` : ""}
     ${f.booking ? `<br>訂位：${esc(f.booking)}` : ""}<div class="muted">${esc(hm(state.now))} 更新</div></div>`;
 }
 
@@ -1888,7 +1896,7 @@ function closeRecords(render = true) {
 function recLiveBadge(r, today) {
   if (r.type !== "flight" || r.day !== today) return "";
   const f = state[r.redo.k].find((x) => x.flight === r.redo.no && x.date === r.redo.date);
-  return f ? `　${statusBadge(f)}` : "";
+  return f ? `　${statusBadge(f)}${fullBadge(f)}` : "";
 }
 
 function renderRecords() {
