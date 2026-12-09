@@ -38,7 +38,8 @@ kinmen-trip/
     ├── ferry.js             /api/alternatives、/api/ferry（小三通）
     ├── places.js            /api/places（地點搜尋）
     ├── route.js             /api/route（路線規劃）
-    └── bus.js               /api/bus_realtime（公車即時到站）
+    ├── bus.js               /api/bus_realtime（公車即時到站）
+    └── walk.js              /api/walk（步行沿著道路的路線，問 FOSSGIS）
 ```
 
 這個資料夾沒有自己的 `package.json`，`npx wrangler` 會用上一層 hw7 安裝好的 wrangler。以下指令都在 `hw7/kinmen-trip/` 裡執行；hw7 還沒 `npm install` 過的話，先在 hw7 執行一次。
@@ -99,4 +100,5 @@ npx wrangler deploy
 - **Python 和 JavaScript 的四捨五入不同**：Python 的 `round(2.5)` 是 2（進到偶數），JavaScript 的 `Math.round(2.5)` 是 3。路線的分鐘數會差 1，所以寫了 `pyRound` 照 Python 的規則算。
 - **時區**：Worker 的時鐘是 UTC。程式把時間加 8 小時後一律用 `getUTC*` 讀，讀出來就是臺灣時間。
 - **公車路線沿著道路畫**：TDX 路線規劃沒有道路形狀，`route.js` 另外查公車路線線型、截出搭乘那一段（做法見 hw3 README 的「TDX 路線規劃沒有道路形狀」）。快取 key 是 `shape_縣市_路線`，一天更新一次。
+- **步行路線沿著道路畫**：`walk.js` 問 FOSSGIS 的步行路徑服務，同一個 Worker 實例內排隊、間隔 1 秒，結果存 D1 一個月。實測 FOSSGIS 不會擋 Cloudflare 的連線。
 - **擔心政府網站擋 Cloudflare**：部署前不確定金門航空站官網、氣象署、TDX 會不會擋 Cloudflare 的連線。實測三個都能連；萬一以後官網擋了，航班會自動改用 TDX 的資料。

@@ -7,6 +7,7 @@ import { apiAlternatives, apiFerry } from './ferry.js';
 import { apiSchedule, apiStatus } from './flights.js';
 import { apiPlaces } from './places.js';
 import { apiRoute } from './route.js';
+import { apiWalk } from './walk.js';
 import { apiWeather } from './weather.js';
 
 // 網址路徑 → 處理函式。query 是網址參數（URLSearchParams，每個參數用 get 取第一個值）
@@ -17,6 +18,7 @@ const ROUTES = {
   '/api/schedule': (env, query) => apiSchedule(env, query),
   '/api/route': (env, query) => apiRoute(env, query),
   '/api/bus_realtime': (env, query) => apiBusRealtime(env, query),
+  '/api/walk': (env, query) => apiWalk(env, query),
   '/api/alternatives': (env) => apiAlternatives(env),
   '/api/ferry': (env, query) => apiFerry(env, query),
 };
