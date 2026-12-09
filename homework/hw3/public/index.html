@@ -303,7 +303,7 @@
     <div id="recordView" style="display:none"></div>
     <footer class="muted">
   
-  資料來源：金門航空站即時班表（航班、訂位狀態）、交通部 TDX 運輸資料流通服務（航班備援、公車、航線）、交通部航港局（小三通船班表）、中央氣象署開放資料（觀測、濃霧特報、預報）、內政部國土測繪中心（底圖）。<br>
+  資料來源：金門航空站即時班表（航班、訂位狀態）、交通部 TDX 運輸資料流通服務（航班備援、公車、航線）、交通部航港局（小三通船班表）、中央氣象署開放資料（觀測、濃霧特報、預報）、內政部國土測繪中心（底圖）、<a href="https://routing.openstreetmap.de/" target="_blank" rel="noopener">FOSSGIS 路線服務</a>與 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 貢獻者</a>（步行路徑，<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">回報地圖錯誤</a>）。<br>
   起霧推估是依露點差、濕度、風速的經驗判斷，僅供參考；實際起降以航空公司公告為準。
 </footer>
   </div>
@@ -1184,9 +1184,36 @@ function drawLegs(layer, legs, pts) {
       }
       pts.push(...line);
     } else if (l.type === "pedestrian") {
-      L.polyline([a, b], { color: "#6b7684", weight: 3, dashArray: "4 6" }).bindTooltip(`步行 ${l.minutes} 分鐘`, { sticky: true }).addTo(layer);
+      // 先畫直線；沿著道路的步行路線查到後，把同一條線換成道路的形狀
+      const got = walkPath(a, b, l.meters);
+      const line = L.polyline(Array.isArray(got) ? got : [a, b], { color: "#6b7684", weight: 3, dashArray: "4 6" })
+        .bindTooltip(`步行 ${l.minutes} 分鐘`, { sticky: true }).addTo(layer);
+      if (got instanceof Promise) got.then((p) => { if (p) line.setLatLngs(p); });
     }
   }
+}
+
+// ---------- 步行沿著道路的路線 ----------
+// TDX 的步行段只有起點和終點。向後端 /api/walk 要沿著道路的路線（後端再問 FOSSGIS 步行路徑服務，並快取一個月）
+const walkPaths = new Map();  // "起點|終點" → 點列；null＝查不到或不採用；Promise＝查詢中
+
+// 回傳點列（已經查過）、null（不用查或查不到，畫直線）、或 Promise（查詢中，查到後會給點列或 null）
+function walkPath(a, b, meters) {
+  const straight = map.distance(a, b);
+  if (straight < 20) return null;  // 太近了，直線就好
+  const key = `${a[0].toFixed(5)},${a[1].toFixed(5)}|${b[0].toFixed(5)},${b[1].toFixed(5)}`;
+  if (walkPaths.has(key)) return walkPaths.get(key);
+  const job = fetch(`/api/walk?from=${a[0]},${a[1]}&to=${b[0]},${b[1]}`)
+    .then((r) => r.json())
+    .then((d) => {
+      // 道路路線比 TDX 算的步行距離長太多（例如機場圍牆要繞一大圈），代表跟 TDX 規劃的走法不同，不採用
+      const ok = d.path && d.path.length > 1 && d.meters <= Math.max(meters || 0, straight) * 2 + 300;
+      return ok ? [a, ...d.path, b] : null;
+    })
+    .catch(() => null)
+    .then((p) => { walkPaths.set(key, p); return p; });
+  walkPaths.set(key, job);
+  return job;
 }
 
 // ---------- 🗺️ 整趟行程：出發地 → 機場 → 航班 → 降落 → 目的地 ----------
@@ -2300,7 +2327,10 @@ function initMap() {
   L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}", {
     maxZoom: 18,
     bounds: MAP_AREA,  // 只抓臺灣、金門、廈門一帶的底圖，範圍外留白
-    attribution: '底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>',
+    attribution: '底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>'
+      // 步行路徑服務的使用規則：要標示資料來源和「回報地圖錯誤」連結
+      + '｜步行路徑：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'
+      + '（<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">回報錯誤</a>）',
   }).addTo(map);
   map.setView([24.0, 120.0], 7);
   limitZoomOut();

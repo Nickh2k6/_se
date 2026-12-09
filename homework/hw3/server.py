@@ -899,6 +899,41 @@ def add_bus_path(leg):
         leg["path"] = [[round(p[0], 6), round(p[1], 6)] for p in best[0]]
 
 
+# ---------- 步行沿著道路的路線（FOSSGIS 的 OSRM 步行路徑服務） ----------
+# TDX 的步行段也只有起點、終點。改問 routing.openstreetmap.de（德國 FOSSGIS 協會架設，用 OpenStreetMap 的道路資料），
+# 不用金鑰，但使用規則是：每秒最多 1 次、要帶明確的 User-Agent、網頁要標示資料來源和「回報地圖錯誤」連結
+WALK_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"
+WALK_TTL = 30 * 86400    # 道路很少變，同樣的起訖點一個月內直接用上次的結果
+_walk_lock = threading.Lock()
+_walk_last_call = [0.0]
+
+
+def fetch_walk(origin, dest):
+    """問 FOSSGIS 兩點之間怎麼走路 → {path: [[緯度, 經度], ...], meters}。"""
+    with _walk_lock:  # 所有步行查詢排隊，間隔至少 1 秒（服務的使用規則）
+        wait = 1.0 - (time.time() - _walk_last_call[0])
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            # 這個服務的座標順序是「經度,緯度」
+            d = http_json(f"{WALK_URL}{origin[1]},{origin[0]};{dest[1]},{dest[0]}?overview=full&geometries=geojson")
+        finally:
+            _walk_last_call[0] = time.time()
+    if d.get("code") != "Ok" or not d.get("routes"):
+        raise RuntimeError("查不到步行路徑")
+    r = d["routes"][0]
+    return {"path": [[round(lat, 6), round(lng, 6)] for lng, lat in r["geometry"]["coordinates"]],
+            "meters": round(r["distance"])}
+
+
+def api_walk(query):
+    """/api/walk?from=緯度,經度&to=緯度,經度 → 沿著道路的步行路線（地圖畫線用；步行分鐘數仍以 TDX 為準）。"""
+    origin, dest = parse_point(query.get("from")), parse_point(query.get("to"))
+    key = "walk_" + re.sub(r"[^\w-]", "_", f"{origin[0]},{origin[1]}_{dest[0]},{dest[1]}")
+    data, _ = cached(key, WALK_TTL, lambda: fetch_walk(origin, dest))
+    return data
+
+
 # ---------- 島上交通的地點搜尋（金門公車站牌） ----------
 # TDX 的觀光景點資料拿不到（回 404），但金門很多站牌就用景點命名（莒光樓、翟山坑道、陳景蘭洋樓…），
 # 所以拿全部公車站牌當作可以搜尋的地點清單。站牌幾乎不會變，一天更新一次就好
@@ -1110,6 +1145,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(api_route(query))
             if url.path == "/api/bus_realtime":
                 return self.send_json(api_bus_realtime(query))
+            if url.path == "/api/walk":
+                return self.send_json(api_walk(query))
             if url.path == "/api/schedule":
                 return self.send_json(api_schedule(query))
             if url.path == "/api/ferry":
