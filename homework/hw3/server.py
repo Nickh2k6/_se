@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""金門返台交通助手 後端
+"""金門交通助手 後端
 
 只用 Python 標準函式庫。負責：
 - 管理 TDX 的 OAuth token，代理 TDX（航班、公車、船班航線）與中央氣象署 API
@@ -46,11 +46,12 @@ AIRLINES = {"AE": "華信航空", "B7": "立榮航空", "DA": "德安航空", "C
 
 # 各資料快取秒數
 TTL = {"dep": 120, "arr": 120, "obs": 600, "fog": 600, "fcst": 1800, "bus_eta": 60,
-       "bus_routes": 86400, "ship_routes": 86400, "airport_obs": 600, "county_fcst": 1800}
+       "bus_routes": 86400, "ship_routes": 86400, "airport_obs": 600, "county_fcst": 1800,
+       "air_sched": 6 * 3600}
 # API 失敗時，舊資料最多還能用多久（秒）。超過就當成抓不到，免得拿好幾天前的天氣判斷今天
 MAX_STALE = {"dep": 1800, "arr": 1800, "kma_dep": 1800, "kma_arr": 1800,
              "obs": 3600, "fog": 3600, "fcst": 6 * 3600, "bus_eta": 300, "ship_routes": 7 * 86400,
-             "airport_obs": 3600, "county_fcst": 6 * 3600}
+             "airport_obs": 3600, "county_fcst": 6 * 3600, "air_sched": 7 * 86400}
 
 
 # ---------- 設定 ----------
@@ -526,8 +527,54 @@ def add_ship_schedules(alt, now):
         s["schedule_loaded"] = month is not None
 
 
+# 小三通航程（分鐘）：TDX 航線說明寫「航程約30分鐘」「航程70分鐘」，抓不到時用這個
+CROSSING_MIN = {"KMXM": 30, "KMQZ": 70}
+
+
+def api_ferry(query):
+    """/api/ferry?date=YYYY-MM-DD → 那天小三通兩條航線的去程（金門出發）、回程（回金門）船班。
+
+    船班來自航港局每月公告的 PDF（ships.py 解析）；航程、票價來自 TDX。
+    """
+    try:
+        day = datetime.strptime(query.get("date", ""), "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("日期格式應為 YYYY-MM-DD") from None
+    today = datetime.now(TW).date()
+    if not today <= day <= today + timedelta(days=90):
+        raise ValueError("只能查今天到 90 天內的船班")
+    alt = load_alternatives()
+    errors = {}
+    routes, _ = safe("ship_routes", lambda: cached(
+        "ship_routes", TTL["ship_routes"], lambda: tdx("/v3/Ship/Route")), errors)
+    tdx_routes = {r["RouteID"]: r for r in (routes or {}).get("Routes", [])}
+    out = []
+    for s in alt["ships"]:
+        rid = s["route_id"]
+        sched, month = ships.day_schedule(rid, day)
+        r = tdx_routes.get(rid) or {}
+        m = re.search(r"航程約?\s*(\d+)\s*分", r.get("Description") or "")
+        if month is None:
+            status = "not_published"   # 航港局還沒公布那個月
+        elif sched is None:
+            status = "irregular"       # 那天有停航或加班船，表格對不上，請看原始 PDF
+        else:
+            status = "ok"
+        out.append({
+            "route_id": rid, "name": s["name"], "pier": s["pier"], "port": s["port"],
+            "requires": s.get("requires"), "then": s.get("then"),
+            "crossing_min": int(m.group(1)) if m else CROSSING_MIN.get(rid),
+            "price": (r.get("TicketPriceDescription") or {}).get("Zh_tw"),
+            "status": status,
+            "outbound": (sched or {}).get("outbound", []),   # 金門（水頭）開船時間
+            "inbound": (sched or {}).get("inbound", []),     # 對岸開回金門的開船時間
+            "phones": (month or {}).get("phones", []), "pdf": (month or {}).get("pdf"),
+        })
+    return {"date": day.isoformat(), "routes": out, "errors": errors}
+
+
 def api_alternatives():
-    """替代方案：小三通（航港局船班表 + TDX 航線票價）與公車即時到站。"""
+    """替代方案：小三通（航港局船班表 + TDX 航線票價），也附上地圖用的機場、碼頭座標。"""
     alt = load_alternatives()
     errors = {}
     add_ship_schedules(alt, datetime.now(TW))
@@ -541,23 +588,6 @@ def api_alternatives():
             s["tdx_description"] = r.get("Description")
             s["tdx_price"] = (r.get("TicketPriceDescription") or {}).get("Zh_tw")
 
-    # 公車：一次查回設定檔裡所有「路線 × 上車站」的即時到站
-    routes_q = sorted({r for b in alt["buses"] for r in b["routes"]})
-    stops_q = sorted({b["from_stop"] for b in alt["buses"]})
-    flt = "({}) and ({})".format(" or ".join(f"RouteName/Zh_tw eq '{r}'" for r in routes_q),
-                                 " or ".join(f"StopName/Zh_tw eq '{s}'" for s in stops_q))
-    eta, _ = safe("bus_eta", lambda: cached(
-        "bus_eta", TTL["bus_eta"],
-        lambda: tdx("/v2/Bus/EstimatedTimeOfArrival/City/KinmenCounty", **{"$filter": flt})), errors)
-    for b in alt["buses"]:
-        first = {}  # 環狀路線同一站會出現兩次（起點與終點），取序號最小的「上車」那筆
-        for e in eta or []:
-            name = e["RouteName"]["Zh_tw"]
-            if name in b["routes"] and e["StopName"]["Zh_tw"] == b["from_stop"]:
-                if name not in first or e["StopSequence"] < first[name]["StopSequence"]:
-                    first[name] = e
-        b["eta"] = [bus_eta(e) for e in first.values()]
-        b["eta"].sort(key=lambda x: (x["minutes"] is None, x["minutes"] or 0, x["next_bus"]))
     alt["errors"] = errors
     return alt
 
@@ -644,41 +674,129 @@ def summarize_route(r):
 
 
 def api_route(query):
-    """/api/route?from=緯度,經度&to=緯度,經度&depart=YYYY-MM-DDTHH:MM → 最多 3 種走法。"""
+    """/api/route?from=緯度,經度&to=緯度,經度 再加上下面其中一個 → 最多 3 種走法。
+
+    - depart=YYYY-MM-DDTHH:MM：幾點出發（降落後怎麼走）
+    - arrive=YYYY-MM-DDTHH:MM：幾點前要到（怎麼去機場）
+    """
     origin, dest = parse_point(query.get("from")), parse_point(query.get("to"))
+    mode = "arrive" if query.get("arrive") else "depart"
     try:
-        depart = datetime.strptime(query.get("depart", ""), "%Y-%m-%dT%H:%M").replace(tzinfo=TW)
+        when = datetime.strptime(query.get(mode, ""), "%Y-%m-%dT%H:%M").replace(tzinfo=TW)
     except ValueError:
-        raise ValueError("出發時間格式應為 YYYY-MM-DDTHH:MM") from None
+        raise ValueError("時間格式應為 YYYY-MM-DDTHH:MM") from None
     now = datetime.now(TW)
-    depart = max(depart, now)  # 已經過去的時間改用現在
-    depart = depart.replace(minute=depart.minute - depart.minute % 5, second=0, microsecond=0)  # 對齊 5 分鐘，快取才用得上
-    key = (origin, dest, depart.isoformat())
+    if mode == "depart":
+        when = max(when, now)  # 已經過去的出發時間改用現在
+        # 出發時間往後對齊 5 分鐘：TDX 不接受比現在早的出發時間（例如 03:05:22 往前對齊成 03:05 會回 400）
+        up = (5 - when.minute % 5) % 5 or (5 if when.second or when.microsecond else 0)
+        when = (when + timedelta(minutes=up)).replace(second=0, microsecond=0)
+    elif when < now + timedelta(minutes=10):
+        raise ValueError("要抵達的時間已經過了（或剩不到 10 分鐘），來不及規劃")
+    else:
+        # 抵達時間往前對齊 5 分鐘（快取才用得上），只會更早到、不會遲到
+        when = when.replace(minute=when.minute - when.minute % 5, second=0, microsecond=0)
+    key = (origin, dest, mode, when.isoformat())
     hit = _route_cache.get(key)
     if hit and time.time() - hit[0] < ROUTE_TTL:
         return hit[1]
 
-    params = {"origin": "%s,%s" % origin, "destination": "%s,%s" % dest, "gc": "1.0", "top": "3",
-              "transit": "3,4,5,6,7,8,9", "transfer_time": "0,60", "depart": depart.strftime("%Y-%m-%dT%H:%M:%S"),
-              "first_mile_mode": "0", "first_mile_time": str(WALK_LIMIT_MIN),
-              "last_mile_mode": "0", "last_mile_time": str(WALK_LIMIT_MIN)}
-    d = tdx_get(ROUTING_URL + "?" + urllib.parse.urlencode(params))
-    if d.get("result") != "success":
-        raise RuntimeError("TDX 路線規劃回傳失敗")
-    routes = []
-    earliest = depart.strftime("%Y-%m-%dT%H:%M")
-    for r in d.get("data", {}).get("routes", []):
-        if r.get("start_time", "")[:16] < earliest:
-            continue  # TDX 有時會給比出發時間更早的走法（例如飛機還沒降落就要出發），不能用
-        try:
-            routes.append(summarize_route(r))
-        except (KeyError, TypeError):
-            pass  # 格式不對的那一種走法就略過
-    result = {"depart": depart.strftime("%Y-%m-%dT%H:%M"), "routes": routes}
+    limit = when.strftime("%Y-%m-%dT%H:%M")
+    now_text = now.strftime("%Y-%m-%dT%H:%M")
+    ask = when  # 實際拿去問 TDX 的時間
+    for attempt in range(2):
+        params = {"origin": "%s,%s" % origin, "destination": "%s,%s" % dest, "gc": "1.0", "top": "3",
+                  "transit": "3,4,5,6,7,8,9", "transfer_time": "0,60",
+                  # TDX 的參數名稱：出發是 depart、抵達是 arrival（試過 arrive 會回 400）
+                  ("arrival" if mode == "arrive" else "depart"): ask.strftime("%Y-%m-%dT%H:%M:%S"),
+                  "first_mile_mode": "0", "first_mile_time": str(WALK_LIMIT_MIN),
+                  "last_mile_mode": "0", "last_mile_time": str(WALK_LIMIT_MIN)}
+        d = tdx_get(ROUTING_URL + "?" + urllib.parse.urlencode(params))
+        if d.get("result") != "success":
+            raise RuntimeError("TDX 路線規劃回傳失敗")
+        raw = d.get("data", {}).get("routes", [])
+        routes = []
+        for r in raw:
+            start, end = r.get("start_time", "")[:16], r.get("end_time", "")[:16]
+            if mode == "depart" and start < limit:
+                continue  # TDX 有時會給比出發時間更早的走法（例如飛機還沒降落就要出發），不能用
+            if mode == "arrive" and (end > limit or start < now_text):
+                continue  # 會遲到的、或要在過去就出發的走法不能用
+            try:
+                routes.append(summarize_route(r))
+            except (KeyError, TypeError):
+                pass  # 格式不對的那一種走法就略過
+        if mode == "depart" or routes or not raw or attempt == 1:
+            break
+        # TDX 的「指定抵達時間」不嚴格：要 10:20 到，常給 10:31 才到的走法（大概沒算最後走進機場那段）。
+        # 全部都遲到時，把時間往前挪「最晚那條遲到的分鐘數」，再問一次（最多多問一次）
+        late_min = max((datetime.fromisoformat(r["end_time"][:19]) - when.replace(tzinfo=None)).total_seconds() / 60
+                       for r in raw if r.get("end_time"))
+        ask = when - timedelta(minutes=math.ceil(late_min / 5) * 5)
+        if late_min <= 0 or ask < now + timedelta(minutes=10):
+            break  # 挪了之後已經來不及，就不用再問
+    if mode == "arrive":
+        routes.sort(key=lambda r: (r["date"], r["start"]), reverse=True)  # 越晚出發越好（還能準時到）
+    else:
+        # 越早到的排越前面（TDX 給的順序不一定，曾把晚 30 分鐘到的排第一）
+        routes.sort(key=lambda r: datetime.strptime(r["date"] + r["start"], "%Y-%m-%d%H:%M") + timedelta(minutes=r["minutes"]))
+    result = {"mode": mode, mode: when.strftime("%Y-%m-%dT%H:%M"), "routes": routes}
     _route_cache[key] = (time.time(), result)
     if len(_route_cache) > 300:  # 避免記憶體一直長大：太多就清掉最舊的一半
         for k in sorted(_route_cache, key=lambda k: _route_cache[k][0])[:150]:
             _route_cache.pop(k, None)
+    return result
+
+
+# ---------- 未來日期的航班（TDX 定期航班時刻表） ----------
+WEEKDAY_KEYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def api_schedule(query):
+    """/api/schedule?date=YYYY-MM-DD → 那天金門進出的表定航班（格式跟 /api/status 的航班一樣）。
+
+    官網只有當天的即時班表，所以未來日期改用航空公司公布的定期班表：
+    每筆寫著有效期間和星期幾有飛。沒有加班機、也沒有即時狀態。
+    """
+    try:
+        day = datetime.strptime(query.get("date", ""), "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("日期格式應為 YYYY-MM-DD") from None
+    today = datetime.now(TW).date()
+    if not today <= day <= today + timedelta(days=90):
+        raise ValueError("只能查今天到 90 天內的航班")
+    rows, meta = cached("air_sched", TTL["air_sched"], lambda: tdx(
+        "/v2/Air/GeneralSchedule/Domestic",
+        **{"$filter": "DepartureAirportID eq 'KNH' or ArrivalAirportID eq 'KNH'"}))
+    text = day.isoformat()
+    weekday = WEEKDAY_KEYS[day.weekday()]
+    # 同一個班號可能有新舊兩版（例如 11 月公告 10:20、12 月公告改成 10:15），留「比較新公告」的那筆
+    best = {}
+    for r in rows:
+        if not (r.get("ScheduleStartDate", "") <= text <= r.get("ScheduleEndDate", "") and r.get(weekday)):
+            continue
+        key = (r["FlightNumber"], r["DepartureAirportID"], r["ArrivalAirportID"])
+        if key not in best or r["ScheduleStartDate"] > best[key]["ScheduleStartDate"]:
+            best[key] = r
+    result = {"date": text, "departures": [], "arrivals": [], "updated": meta["updated"],
+              "last_date": max((r.get("ScheduleEndDate", "") for r in rows), default="")}
+    for r in best.values():
+        kind = "departures" if r["DepartureAirportID"] == "KNH" else "arrivals"
+        airline = r.get("AirlineID", "")
+        number = r["FlightNumber"][len(airline):] if r["FlightNumber"].startswith(airline) else r["FlightNumber"]
+        airport = r["ArrivalAirportID"] if kind == "departures" else r["DepartureAirportID"]
+        result[kind].append({
+            "date": text, "flight": f"{airline} {number}".strip(), "airline": AIRLINES.get(airline, airline),
+            "airport": airport, "airport_name": AIRPORTS.get(airport, airport),
+            # 離境看起飛時間、抵達看到達時間，跟官網班表一致
+            "scheduled": r["DepartureTime"] if kind == "departures" else r["ArrivalTime"],
+            # 另一端的時間：飛來金門的航班＝臺灣起飛時間；飛離金門的航班＝到臺灣的時間（小三通規劃用）
+            "other_time": r["ArrivalTime"] if kind == "departures" else r["DepartureTime"],
+            "actual": "", "estimated": "", "gate": "", "remark": "", "label": "表定",
+            "status": "planned", "booking": None,
+        })
+    for kind in ("departures", "arrivals"):
+        result[kind].sort(key=lambda f: f["scheduled"])
     return result
 
 
@@ -784,6 +902,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(api_route(query))
             if url.path == "/api/bus_realtime":
                 return self.send_json(api_bus_realtime(query))
+            if url.path == "/api/schedule":
+                return self.send_json(api_schedule(query))
+            if url.path == "/api/ferry":
+                return self.send_json(api_ferry(query))
         except ValueError as e:  # 參數錯誤
             return self.send_json({"error": str(e)}, 400)
         except Exception as e:
@@ -818,7 +940,7 @@ def main():
     if missing:
         print("缺少設定：" + "、".join(missing) + "，請參考 .env.example 建立 .env")
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-    print(f"金門返台交通助手：http://localhost:{port}/")
+    print(f"金門交通助手：http://localhost:{port}/")
     threading.Thread(target=ship_updater, daemon=True).start()
     Server(("", port), Handler).serve_forever()
 

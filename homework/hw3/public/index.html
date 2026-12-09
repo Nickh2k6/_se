@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>金門返台交通助手</title>
+<title>金門交通助手</title>
 <!-- 互動地圖套件 Leaflet（從 CDN 載入，integrity 確保檔案沒被竄改） -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
@@ -14,20 +14,64 @@
     --navy: #12324f; --teal: #0e7490;
   }
   * { box-sizing: border-box; }
+  /* 整個畫面就是地圖，其他東西都浮在地圖上（像 Google 地圖） */
+  html, body { height: 100%; overflow: hidden; }
   body { margin: 0; font-family: -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
          background: var(--bg); color: var(--text); line-height: 1.55; }
-  header { background: var(--navy); color: #fff; padding: 12px 18px; display: flex; align-items: center;
-           gap: 12px; flex-wrap: wrap; }
-  header h1 { font-size: 19px; margin: 0; }
-  header .sub { font-size: 13px; opacity: .8; }
-  header button { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.3);
-           border-radius: 6px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
   .muted { color: var(--muted); font-size: 13px; }
-  #banner { display: none; background: #fff4e5; color: #8a4b00; padding: 8px 18px; font-size: 13px; }
-  footer { text-align: center; padding: 10px 16px 24px; }
+  #map { position: fixed; inset: 0; z-index: 0; background: #e8eef3; }
 
-  /* ---------- 上方：金門霧況與天氣 ---------- */
-  #topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 18px; }
+  /* ---------- 左側欄：標題、功能選單、內容 ---------- */
+  #sidebar { position: fixed; top: 12px; left: 12px; bottom: 12px; width: 410px; z-index: 500; background: var(--card);
+             border-radius: 14px; box-shadow: 0 2px 14px rgba(0,0,0,.2); display: flex; flex-direction: column;
+             overflow: hidden; transition: transform .25s, height .25s; }
+  body.sb-closed #sidebar { transform: translateX(calc(-100% - 24px)); }
+  .sb-grip { display: none; }
+  .sb-head { background: var(--navy); color: #fff; padding: 10px 12px; display: flex; gap: 6px; align-items: center; }
+  .sb-head h1 { font-size: 17px; margin: 0; }
+  .sb-head .sub { font-size: 12px; opacity: .8; }
+  .sb-head .icon { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.3);
+                   border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 15px; flex: none; }
+  .sb-head .icon.on { background: #fff; color: var(--navy); }
+  /* 📌 存成紀錄按鈕、紀錄列表 */
+  .save-btn { display: block; width: 100%; margin: 10px 0; padding: 8px; border: 1px dashed var(--navy); border-radius: 8px;
+              background: #f4f7fb; color: var(--navy); font-size: 14px; font-weight: 600; cursor: pointer; }
+  .save-btn:hover { background: #e6eef7; }
+  .rec-item { cursor: pointer; }
+  .rec-item.past { opacity: .6; }
+  #recordView .rec-body .opt { cursor: default; }
+  .rec-actions { display: flex; gap: 8px; margin: 10px 0; }
+  .rec-actions button { flex: 1; padding: 7px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 14px; }
+  .rec-actions .danger { color: var(--red, #d63131); border-color: #f1c4c4; }
+  .sb-menu { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); flex: none; }
+  .sb-menu button { border: none; background: #fff; padding: 8px 4px 6px; cursor: pointer; font-size: 13px; color: var(--muted);
+                    border-bottom: 3px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .sb-menu button span { font-size: 20px; line-height: 1; }
+  .sb-menu button:hover { background: #f4f7fb; }
+  .sb-menu button.on { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); background: #f4f7fb; }
+  #banner { display: none; background: #fff4e5; color: #8a4b00; padding: 6px 12px; font-size: 13px; flex: none; }
+  #panel { flex: 1; overflow-y: auto; padding: 10px 14px 14px; }
+  #panel footer { margin-top: 18px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+  /* 側欄收起後，左上角留一個打開的按鈕 */
+  #sbOpen { position: fixed; top: 12px; left: 12px; z-index: 500; display: none; background: #fff; border: none;
+            border-radius: 24px; padding: 10px 16px; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 15px; font-weight: 700;
+            cursor: pointer; color: var(--navy); }
+  body.sb-closed #sbOpen { display: block; }
+
+  /* ---------- 浮在地圖上：金門霧況卡片、操作提示、圖例 ---------- */
+  #topbar { position: fixed; top: 12px; left: 446px; z-index: 450; background: var(--card); border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,.18); padding: 8px 12px; width: fit-content;
+            max-width: calc(100vw - 458px); max-height: calc(100vh - 90px); overflow-y: auto; transition: left .25s; }
+  body.sb-closed #topbar { left: 230px; max-width: calc(100vw - 242px); }
+  #mapHint { position: fixed; bottom: 26px; left: calc(446px + (100vw - 446px) / 2); transform: translateX(-50%); z-index: 450;
+             background: rgba(18,50,79,.88); color: #fff; padding: 6px 14px; border-radius: 20px; font-size: 13px;
+             pointer-events: none; max-width: 60vw; text-align: center; }
+  body.sb-closed #mapHint { left: 50%; }
+  #legendBox { position: fixed; left: 446px; bottom: 26px; z-index: 450; background: var(--card); border-radius: 10px;
+               box-shadow: 0 2px 8px rgba(0,0,0,.18); padding: 6px 10px; font-size: 12px; max-width: 220px; }
+  body.sb-closed #legendBox { left: 12px; }
+  #legendBox summary { cursor: pointer; color: var(--navy); font-weight: 600; }
+  #legendBox .map-legend { flex-direction: column; gap: 4px; margin-top: 6px; }
   .now { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
   .pill { border-radius: 999px; padding: 4px 14px; font-weight: 700; color: #fff; font-size: 15px; background: var(--gray); }
   .pill.green { background: var(--green); } .pill.yellow { background: var(--yellow); }
@@ -37,6 +81,16 @@
   .now .fog-ok { color: var(--green); } .now .fog-bad { color: var(--red); font-weight: 700; } .now .fog-unk { color: var(--muted); }
   #topbar details { margin-top: 6px; font-size: 14px; }
   #topbar summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+  .wx-place { font-weight: 700; color: var(--navy); font-size: 15px; }
+  #topbar .fc { margin-top: 8px; }
+  .hourly .slot { min-width: 46px; }
+  .hourly .slot b { display: block; font-size: 13px; }
+  /* 航班總覽頁的霧況卡片 */
+  #fogBox { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; }
+  #fogBox h3 { margin: 0 0 6px; font-size: 14px; }
+  #fogBox details { margin-top: 6px; font-size: 14px; }
+  #fogBox summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+  #fogBox .detail-grid { grid-template-columns: 1fr; }
   .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
   @media (max-width: 760px) { .detail-grid { grid-template-columns: 1fr; } }
   .detail-grid ul { margin: 2px 0; padding-left: 20px; }
@@ -48,24 +102,29 @@
   .fog-high .bar { background: var(--red); } .fog-medium .bar { background: var(--yellow); }
   .fog-low .bar { background: #cfe8d6; } .fog-unknown .bar { background: #ddd; }
 
-  /* ---------- 主畫面：左邊地圖、右邊資訊面板 ---------- */
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 14px; padding: 14px 18px;
-            max-width: 1400px; margin: 0 auto; }
-  .layout > * { min-width: 0; }
-  .card { background: var(--card); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-  /* 地圖和面板一起剛好填滿一個畫面高度（扣掉標題列、霧況列） */
-  #map { height: calc(100vh - 250px); min-height: 440px; border-radius: 8px; background: #e8eef3; z-index: 0; }
-  #panel { height: calc(100vh - 250px + 76px); min-height: 516px; overflow-y: auto; }
+  /* ---------- 手機：側欄變成從底部拉起的面板 ---------- */
   @media (max-width: 900px) {
-    .layout { grid-template-columns: 1fr; padding: 10px; }
-    #map { height: 52vh; min-height: 300px; }
-    #panel { height: auto; min-height: 0; overflow: visible; }
+    #sidebar { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 46vh; border-radius: 16px 16px 0 0; }
+    body.sheet-full #sidebar { height: 88vh; }
+    body.sheet-min #sidebar { height: 132px; }
+    body.sb-closed #sidebar { transform: none; }
+    .sb-grip { display: block; flex: none; height: 18px; background: var(--navy); cursor: pointer; position: relative; }
+    .sb-grip::after { content: ""; position: absolute; left: 50%; top: 6px; width: 44px; height: 5px; margin-left: -22px;
+                      border-radius: 3px; background: rgba(255,255,255,.55); }
+    #sbOpen, #legendBox, #mapHint { display: none !important; }
+    #topbar { left: 8px; right: 8px; top: 8px; width: auto; max-width: none; max-height: 40vh; padding: 6px 10px; }
+    body.sb-closed #topbar { left: 8px; }
+    #toast { top: 70px; bottom: auto !important; }
+    /* 縮放按鈕、底圖出處跟著面板高度往上移，不被蓋住 */
+    .leaflet-bottom { bottom: 46vh; transition: bottom .25s; }
+    body.sheet-full .leaflet-bottom { bottom: 88vh; }
+    body.sheet-min .leaflet-bottom { bottom: 132px; }
   }
   .tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
   .tabs button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 14px; }
   .tabs button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
   .tabs input { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 14px; }
-  .map-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
   .map-legend i { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
   .map-legend i.dash { border-top-style: dashed; }
   .map-legend i.dot { width: 10px; height: 10px; border: 2px solid; border-radius: 50%; margin: 0 8px 0 4px; }
@@ -95,6 +154,39 @@
   .s-cancelled { background: #fde2e2; color: var(--red); } .s-delayed { background: #fdebd8; color: var(--orange); }
   .s-done { background: #e8ecf0; color: #5b6673; } .s-ontime { background: #dcf3e4; color: var(--green); }
   .s-changed, .s-boarding { background: #e0eaff; color: var(--blue); }
+  .s-planned { background: #eef0f3; color: #5b6673; }
+  .booking { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 13px; }
+  .booking a { border: 1px solid var(--blue); color: var(--blue); border-radius: 16px; padding: 2px 12px; text-decoration: none; background: #fff; }
+  .booking a:hover { background: #f0f5ff; }
+  /* 小三通規劃 */
+  .ferry-form { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; font-size: 14px; margin: 8px 0; }
+  .ferry-form select { border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; background: #fff; }
+  .ferry-sec { border-top: 2px solid var(--line); margin-top: 12px; padding-top: 4px; }
+  .opt .best { color: var(--green); font-weight: 600; }
+  .opt.miss { opacity: .6; }
+  .steps .act { margin-left: 4px; }
+  .taxi { background: #fffbea; border: 1px solid #f3e1a0; border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.7; }
+  /* 航點面板：往返航班收合 */
+  .fl-group { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
+  .fl-group > summary { cursor: pointer; padding: 8px 10px; font-size: 15px; list-style: none; }
+  .fl-group > summary::-webkit-details-marker { display: none; }
+  .fl-group > summary::before { content: "▸"; display: inline-block; width: 16px; color: var(--muted); }
+  .fl-group[open] > summary::before { content: "▾"; }
+  .fl-group > summary .muted { display: block; margin: 2px 0 0 16px; font-size: 12px; }
+  .fl-group[open] > summary { border-bottom: 1px solid var(--line); }
+  .fl-group .fl { margin: 0 6px; }
+  .datebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+  .cal { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 4px 0 8px; }
+  .cal .months { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+  .cal .months button { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 1px 10px; font-size: 12px; cursor: pointer; }
+  .cal .months button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .cal .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 13px; }
+  .cal .grid .wd { color: var(--muted); font-size: 12px; }
+  .cal .grid button { border: none; background: var(--bg); border-radius: 6px; padding: 4px 0; cursor: pointer; font: inherit; }
+  .cal .grid button:disabled { background: none; color: #c3c9d0; cursor: default; }
+  .cal .grid button.later { color: var(--muted); background: none; }
+  .cal .grid button.today { outline: 1px solid var(--blue); }
+  .cal .grid button.on { background: var(--navy); color: #fff; }
   .seat { color: var(--green); font-weight: 600; }
   .star { background: none; border: none; font-size: 18px; cursor: pointer; color: #c4cbd3; padding: 0; line-height: 1.2; }
   .star.on { color: #f5b301; }
@@ -106,12 +198,23 @@
   .eta b { color: var(--blue); } .eta small { color: var(--muted); }
   .eta.gone { opacity: .45; text-decoration: line-through; }
   .eta.next { background: #e0eaff; outline: 1px solid var(--blue); }
-  /* 降落後怎麼走 */
+  /* 路線規劃（降落後怎麼走、怎麼去機場） */
   .plan-btn { border: 1px solid var(--blue); color: var(--blue); background: #fff; border-radius: 6px;
               padding: 0 8px; font-size: 12px; cursor: pointer; margin-left: 4px; }
   .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .presets button { border: 1px solid var(--line); background: var(--bg); border-radius: 16px; padding: 3px 12px; cursor: pointer; font-size: 13px; }
   .presets button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  /* 島上交通：起點、終點兩格 */
+  .trip-pts { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 8px 0; }
+  .trip-pt { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 14px; grid-column: 1; }
+  .trip-pt.on { border-color: var(--blue); background: #f0f5ff; box-shadow: 0 0 0 2px #bfd3ff; }
+  .trip-pt i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .trip-swap { grid-column: 2; grid-row: 1 / span 2; border: 1px solid var(--line); background: #fff; border-radius: 8px;
+               height: 100%; padding: 0 10px; cursor: pointer; font-size: 18px; }
+  .trip-time { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .trip-time select, .trip-time input { font-size: 14px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
+  .trip-time button { border: 1px solid var(--line); background: var(--bg); border-radius: 16px; padding: 3px 12px; cursor: pointer; font-size: 13px; }
+  .trip-time button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
   .opt { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; cursor: pointer; font-size: 13px; }
   .opt.on { border-color: var(--blue); background: #f0f5ff; }
   .opt b { font-size: 14px; }
@@ -126,63 +229,77 @@
 </style>
 </head>
 <body>
-<header>
-  <div style="flex:1">
-    <h1>✈️ 金門返台交通助手</h1>
-    <div class="sub" id="updated">載入中…</div>
-  </div>
-  <button id="notifyBtn" title="追蹤的航班狀態改變時通知你">🔔 開啟通知</button>
-  <button id="refreshBtn">↻ 重新整理</button>
-</header>
-<div id="banner"></div>
+<!-- 整個畫面就是地圖 -->
+<div id="map"></div>
 
-<!-- 上方固定顯示：金門霧況與天氣 -->
-<section id="topbar">
-  <div class="now" id="now"><span class="muted">載入金門霧況中…</span></div>
-  <details id="nowDetails">
-    <summary>判斷依據、建議與未來 24 小時起霧推估</summary>
-    <div id="nowMore"></div>
-  </details>
-</section>
-
-<div class="layout">
-  <section class="card">
-    <div class="tabs" id="mapTabs">
-      <button data-view="routes" class="on">航線全覽</button>
-      <button data-view="island">金門島上交通</button>
-      <span class="muted" id="mapHint">點地圖上的航點，看那條航線的航班和當地天氣</span>
+<!-- 左側欄（手機上是從底部拉起的面板）：標題、功能選單、內容 -->
+<aside id="sidebar">
+  <div class="sb-grip" id="sbGrip" title="展開／縮小"></div>
+  <div class="sb-head">
+    <div style="flex:1; min-width:0">
+      <h1>✈️ 金門交通助手</h1>
+      <div class="sub" id="updated">載入中…</div>
     </div>
-    <div id="map"></div>
-    <div class="map-legend" id="mapLegend"></div>
-  </section>
-
-  <aside class="card" id="panel">
+    <button class="icon" id="recBtn" title="我的紀錄">📌</button>
+    <button class="icon" id="notifyBtn" title="追蹤的航班狀態改變時通知你">🔔</button>
+    <button class="icon" id="refreshBtn" title="重新整理">↻</button>
+    <button class="icon" id="sbClose" title="收起側欄">◀</button>
+  </div>
+  <!-- 功能選單 -->
+  <nav class="sb-menu" id="mapTabs">
+    <button data-view="routes" class="on"><span>✈️</span>航班總覽</button>
+    <button data-view="island"><span>🚌</span>島上交通</button>
+    <button id="ferryBtn"><span>🚢</span>小三通規劃</button>
+  </nav>
+  <div id="banner"></div>
+  <div id="panel">
     <!-- 金門總覽：沒選航點時顯示（輸入框等狀態要保留，所以只更新裡面的內容） -->
     <div id="homeView">
       <h2>金門尚義機場</h2>
+      <!-- 金門霧況與停飛風險（只在航班總覽顯示） -->
+      <div id="fogBox"></div>
       <div class="stats" id="stats"></div>
       <div id="trackWrap" style="display:none"><h3>⭐ 我追蹤的航班</h3><div class="track" id="track"></div></div>
-      <h3>今日航班 <span class="muted" id="flightSrc"></span></h3>
+      <div id="homeDates"></div>
+      <h3><span id="flightTitle">今日航班</span> <span class="muted" id="flightSrc"></span></h3>
       <div class="tabs">
         <button data-kind="departures" class="on">離境</button>
         <button data-kind="arrivals">抵達</button>
         <input id="search" placeholder="搜尋航班號" size="10">
-        <label class="muted"><input type="checkbox" id="hidePast"> 隱藏已起飛</label>
+        <label class="muted" id="hidePastWrap"><input type="checkbox" id="hidePast"> 隱藏已起飛</label>
       </div>
       <div id="flights"></div>
-      <div class="alt"><h3>🧭 替代方案與交通接駁</h3><div id="alt">載入中…</div></div>
+      <p class="muted">🧭 在金門島上要去哪裡，用「<a href="#" data-goto="island">🚌 島上交通</a>」在地圖上選兩個地點規劃；要轉搭小三通去廈門、泉州，用「<a href="#" data-goto="ferry">🚢 小三通規劃</a>」。</p>
     </div>
+    <!-- 島上交通：在地圖上選起點、終點，規劃大眾運輸 -->
+    <div id="islandView" style="display:none"></div>
     <!-- 點了某個航點後顯示 -->
     <div id="airportView" style="display:none"></div>
-    <!-- 按了某班航班的「降落後怎麼走」後顯示 -->
+    <!-- 按了某班航班的「降落後怎麼走」或「怎麼去機場」後顯示 -->
     <div id="planView" style="display:none"></div>
-  </aside>
-</div>
-
-<footer class="muted">
+    <!-- 🚢 小三通規劃 -->
+    <div id="ferryView" style="display:none"></div>
+    <!-- 📌 我的紀錄 -->
+    <div id="recordView" style="display:none"></div>
+    <footer class="muted">
+  
   資料來源：金門航空站即時班表（航班、訂位狀態）、交通部 TDX 運輸資料流通服務（航班備援、公車、航線）、交通部航港局（小三通船班表）、中央氣象署開放資料（觀測、濃霧特報、預報）、內政部國土測繪中心（底圖）。<br>
   起霧推估是依露點差、濕度、風速的經驗判斷，僅供參考；實際起降以航空公司公告為準。
 </footer>
+  </div>
+</aside>
+<button id="sbOpen" title="打開側欄">☰ 金門交通助手</button>
+
+<!-- 浮在地圖上方：金門霧況與天氣 -->
+<section id="topbar">
+  <div class="now" id="now"><span class="muted">載入金門天氣中…</span></div>
+  <details id="nowDetails">
+    <summary>未來 36 小時預報、逐時天氣</summary>
+    <div id="nowMore"></div>
+  </details>
+</section>
+<div id="mapHint"></div>
+<details id="legendBox"><summary>圖例</summary><div class="map-legend" id="mapLegend"></div></details>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -199,8 +316,19 @@ let lastAlt = null;        // /api/alternatives：小三通、公車、各地點
 let weather = null;        // /api/weather：各航點天氣與預報
 let kind = "departures";   // 金門總覽的航班表顯示離境或抵達
 let selected = null;       // 目前在地圖上選的航點代碼（null＝金門總覽）
-let plan = null;           // 「降落後怎麼走」：選了哪班航班、目的地、規劃結果（null＝沒在規劃）
+let plan = null;           // 路線規劃（降落後怎麼走／怎麼去機場）：哪班航班、哪個方向、選的地點、結果（null＝沒在規劃）
 let planToken = 0;         // 每次查路線加一，晚回來的舊結果就丟掉
+let flyDate = null;        // 航點面板選的搭機日期（null＝今天，用官網即時資料）
+let sched = {};            // /api/schedule 的結果，依日期存：{ "2026-12-12": {departures, arrivals, last_date} }
+let schedLast = "";        // 定期班表最後有資料的日期（航空公司公布到哪天）
+let calOpen = false;       // 「📅 其他日期」的日曆有沒有展開
+let flOpen = { departures: false, arrivals: false };
+let ferryOn = false;       // 是否在「🚢 小三通規劃」頁
+let ferry = null;          // 小三通規劃的選項：出發機場、去程日期、航線、回程日期、回程飛到哪、選了哪個方案
+let ferryShips = {};       // /api/ferry 的結果，依日期存
+let ferryFitKey = "";      // 地圖上次框選的是哪個方案；方案沒變就不重新移動地圖  // 航點面板的往返航班有沒有展開（預設收合）
+let calMonth = null;       // 日曆正在看哪個月，例如 "2027-01"
+const MAX_DAYS = 90;       // 最多能選到幾天後（後端也是 90 天）
 let tracked = JSON.parse(localStorage.getItem("tracked") || "[]");
 let lastStatus = JSON.parse(localStorage.getItem("lastStatus") || "{}");
 let map = null, mapLayers = {}, mapView = "routes", mapFitted = false;
@@ -215,10 +343,10 @@ const isNarrow = () => window.innerWidth <= 900;
 // ---------- 載入資料 ----------
 async function load() {
   fetch("/api/alternatives").then((r) => r.json()).then((alt) => {
-    lastAlt = alt; renderAlt(); drawMapAlt(); drawMapFlights();
+    lastAlt = alt; drawMapAlt(); drawMapFlights();
     if (!plan) renderPanel();  // 航班列表上的「降落後怎麼走」要等機場設定載入後才知道能不能顯示
   }).catch(() => {});
-  fetch("/api/weather").then((r) => r.json()).then((w) => { weather = w; drawMapFlights(); renderPanel(); }).catch(() => {});
+  fetch("/api/weather").then((r) => r.json()).then((w) => { weather = w; drawMapFlights(); renderTopbar(); renderPanel(); }).catch(() => {});
   try {
     const res = await fetch("/api/status");
     state = await res.json();
@@ -245,8 +373,51 @@ function render() {
   drawMapFlights();
 }
 
-// ---------- 上方：金門霧況與天氣 ----------
+// ---------- 上方：金門本地天氣（每一頁都顯示） ----------
 function renderTopbar() {
+  if (!state) return;
+  const knh = weather && weather.airports.KNH;
+  const o = state.obs || (knh && knh.obs);  // 金門站觀測：航班資料裡的比較新，沒有就用天氣 API 的
+  const fc = (knh && knh.forecast) || [];
+  let h = `<span class="wx-place">🌤️ 金門</span>`;
+  if (o) {
+    const wx = o.weather && o.weather !== "-99" ? o.weather : "";
+    h += `<span class="item">${esc(wx)} <b>${esc(o.temp)}°</b></span>
+      <span class="item">濕度 <b>${esc(o.humidity)}%</b></span>
+      ${o.wind != null && o.wind !== "-99" ? `<span class="item">風速 <b>${esc(o.wind)}</b> 公尺/秒</span>` : ""}
+      ${o.visibility_desc && o.visibility_desc !== "-99" ? `<span class="item">能見度 <b>${esc(o.visibility_desc)}</b> 公里</span>` : ""}`;
+  } else {
+    h += `<span class="item muted">暫無金門觀測資料</span>`;
+  }
+  // 預報第一個時段：例如「今天白天 陰天 18–22° 降雨 20%」
+  if (fc[0]) h += `<span class="item">${esc(slotLabel(fc[0].start))} ${esc(fc[0].wx)} ${esc(fc[0].min_t)}–${esc(fc[0].max_t)}° 降雨 <b>${esc(fc[0].pop)}%</b></span>`;
+  if (o) h += `<span class="muted">氣象署金門站 ${hm(o.time)} 觀測</span>`;
+  $("now").innerHTML = h;
+
+  // 展開：36 小時預報（三個時段）＋鄉鎮逐時預報（每小時天氣、氣溫）
+  let more = "";
+  if (fc.length) {
+    more += `<div class="fc">${fc.map((f) => `<div><b>${esc(slotLabel(f.start))}</b>${esc(f.wx)}<br>
+      ${esc(f.min_t)}–${esc(f.max_t)}°　降雨 ${esc(f.pop)}%</div>`).join("")}</div>
+      <div class="muted">${esc(knh.county)} 36 小時預報</div>`;
+  }
+  const hr = state.forecast;
+  if (hr && hr.slots.length) {
+    more += `<p style="margin:8px 0 4px"><b>逐時天氣</b> <span class="muted">（${esc(hr.town)}鄉鎮預報）</span></p><div class="strip hourly">`;
+    let lastDay = "";
+    for (const sl of hr.slots) {
+      const day = sl.time.slice(5, 10).replace("-", "/");
+      more += `<div class="slot" title="${esc(sl.weather)}，濕度 ${esc(sl.humidity)}%"><div class="muted">${day !== lastDay ? day : "&nbsp;"}</div>
+        <div>${hm(sl.time)}</div><b>${esc(sl.temp)}°</b><div>${esc(sl.weather)}</div></div>`;
+      lastDay = day;
+    }
+    more += `</div>`;
+  }
+  $("nowMore").innerHTML = more || `<p class="muted">預報載入中…</p>`;
+}
+
+// ---------- 航班總覽頁：金門霧況與停飛風險 ----------
+function renderFog() {
   const a = state.analysis, o = state.obs;
   // fog_alerts：null＝抓不到，[]＝確定沒有
   const fog = state.fog_alerts == null ? `<span class="fog-unk">濃霧特報：無法確認</span>`
@@ -263,7 +434,7 @@ function renderTopbar() {
   }
   h += `<span class="item">${fog}</span>`;
   if (o) h += `<span class="muted">氣象署金門站 ${hm(o.time)} 觀測</span>`;
-  $("now").innerHTML = h;
+  const open = $("fogDetails") && $("fogDetails").open;  // 每 2 分鐘重畫時，保持使用者展開的狀態
 
   let more = `<div class="detail-grid">
     <div><h3>判斷依據</h3><ul>${a.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>
@@ -284,36 +455,95 @@ function renderTopbar() {
     more += `</div>`;
   }
   more += `<p class="muted">尚義機場能見度大約低於 1.6 公里時，起降容易受影響。</p>`;
-  $("nowMore").innerHTML = more;
+  $("fogBox").innerHTML = `<h3>🌫️ 金門霧況與停飛風險</h3><div class="now">${h}</div>
+    <details id="fogDetails" ${open ? "open" : ""}><summary>判斷依據、建議與未來 24 小時起霧推估</summary>${more}</details>`;
 }
 
-// ---------- 右側面板 ----------
+// ---------- 側欄內容 ----------
 function renderPanel() {
   if (!state) return;
-  const view = plan ? "plan" : selected ? "airport" : "home";
+  const view = recOn ? "records" : plan ? "plan" : ferryOn ? "ferry" : selected ? "airport" : mapView === "island" ? "island" : "home";
+  // 側欄上方的功能選單：小三通頁（含從小三通點進去的公車規劃）亮「小三通」，其他照地圖視角；看紀錄時都不亮
+  const menu = recOn ? "" : ferryOn ? "ferry" : mapView;
+  $("recBtn").classList.toggle("on", recOn);
+  $("recordView").style.display = view === "records" ? "" : "none";
+  document.querySelectorAll("#mapTabs button[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === menu));
   $("homeView").style.display = view === "home" ? "" : "none";
+  $("islandView").style.display = view === "island" ? "" : "none";
   $("airportView").style.display = view === "airport" ? "" : "none";
   $("planView").style.display = view === "plan" ? "" : "none";
-  $("mapHint").textContent = plan ? "👉 在地圖上點一下目的地，或在右邊選常用地點" : "點地圖上的航點，看那條航線的航班和當地天氣";
+  $("ferryView").style.display = view === "ferry" ? "" : "none";
+  $("mapHint").textContent = view === "records" ? "📌 點一筆紀錄，地圖上會畫出當時規劃的路線"
+    : view === "ferry" ? "🚢 選出發地和日期，算出趕得上哪班小三通"
+    : !plan && view !== "island" ? "點地圖上的航點，看那條航線的航班和當地天氣"
+    : view === "island" ? `👉 在地圖上點一下選${trip.next === "from" ? "🟢 起點" : "🔴 終點"}`
+    : plan.dir === "to" ? "👉 在地圖上點一下你從哪裡出發，或在側欄選常用地點、目前位置"
+    : "👉 在地圖上點一下目的地，或在側欄選常用地點";
   if (view === "home") renderHome();
   else if (view === "airport") renderAirport(selected);
-  else renderPlan();
+  else if (view === "ferry") renderFerry();
+  else if (view === "plan") renderPlan();
+  else if (view === "island") renderTrip();
+  else if (view === "records") renderRecords();
+  drawTrip();  // 島上交通的起終點和路線：只有在這頁才顯示
 }
 
 // 金門總覽：統計、追蹤的航班、全部航班、替代方案
 function renderHome() {
-  const s = state.analysis.stats;
-  $("stats").innerHTML = `
-    <div class="stat"><b>${s.departures}</b>今日離境</div>
-    <div class="stat"><b>${s.done}</b>已起飛</div>
-    <div class="stat ${s.delayed ? "warn" : ""}"><b>${s.delayed}</b>延誤</div>
-    <div class="stat ${s.cancelled ? "bad" : ""}"><b>${s.cancelled}</b>取消</div>`;
-  const src = (state.meta || {})[kind];
-  $("flightSrc").textContent = src && src.source ? `來源：${src.source}` + (src.source === "TDX" ? "（官網暫時無法讀取）" : "") : "";
+  renderFog();
+  const today = state.now.slice(0, 10), day = flyDate || today, isToday = day === today;
+  const label = isToday ? "今天" : dayLabel(day);
+  $("homeDates").innerHTML = dateBarHtml(today, day, "📅 看哪天的航班");
+  $("flightTitle").textContent = isToday ? "今日航班" : `${label} 的航班`;
+  $("hidePastWrap").style.display = isToday ? "" : "none";  // 未來的日期沒有「已起飛」
   const q = $("search").value.replace(/\s/g, "").toUpperCase(), hidePast = $("hidePast").checked;
-  const rows = state[kind].filter((f) => (!q || f.flight.replace(/\s/g, "").includes(q)) && !(hidePast && f.status === "done"));
-  $("flights").innerHTML = rows.map((f) => flightRow(f, kind)).join("") || `<p class="muted">沒有符合的航班</p>`;
-  renderTracked();
+  const match = (f) => !q || f.flight.replace(/\s/g, "").includes(q);
+
+  if (isToday) {               // 今天：官網即時資料（有延誤、取消、加班機）
+    const s = state.analysis.stats;
+    $("stats").innerHTML = `
+      <div class="stat"><b>${s.departures}</b>今日離境</div>
+      <div class="stat"><b>${s.done}</b>已起飛</div>
+      <div class="stat ${s.delayed ? "warn" : ""}"><b>${s.delayed}</b>延誤</div>
+      <div class="stat ${s.cancelled ? "bad" : ""}"><b>${s.cancelled}</b>取消</div>`;
+    const src = (state.meta || {})[kind];
+    $("flightSrc").textContent = src && src.source ? `來源：${src.source}` + (src.source === "TDX" ? "（官網暫時無法讀取）" : "") : "";
+    const rows = state[kind].filter((f) => match(f) && !(hidePast && f.status === "done"));
+    $("flights").innerHTML = rows.map((f) => flightRow(f, kind)).join("") || `<p class="muted">沒有符合的航班</p>`;
+    renderTracked();
+    return;
+  }
+
+  // 其他日期：航空公司定期班表（沒有即時狀態，也不能追蹤）
+  $("fogBox").insertAdjacentHTML("beforeend", `<p class="muted" style="margin:6px 0 0">霧況和停飛燈號只看得到今天；${esc(label)}的狀況請出發當天再回來看。</p>`);
+  $("trackWrap").style.display = "none";
+  $("flightSrc").textContent = "來源：航空公司定期班表";
+  const sc = sched[day];
+  if (!sc || sc.loading) {
+    if (!sc) loadSchedule(day);
+    $("stats").innerHTML = "";
+    $("flights").innerHTML = `<p class="muted">載入 ${esc(label)} 的班表中…</p>`;
+    return;
+  }
+  if (sc.error) {
+    $("stats").innerHTML = "";
+    $("flights").innerHTML = `<p class="alert">無法取得 ${esc(label)} 的班表：${esc(sc.error)}</p>`;
+    return;
+  }
+  if (sc.last_date && day > sc.last_date) {  // 還沒公布
+    $("stats").innerHTML = "";
+    $("flights").innerHTML = `<p class="alert">航空公司目前只公布到 ${esc(dayLabel(sc.last_date))} 的班表，${esc(label)} 還查不到，請過幾天再來看。</p>`;
+    return;
+  }
+  const places = new Set([...sc.departures, ...sc.arrivals].map((f) => f.airport));
+  $("stats").innerHTML = `
+    <div class="stat"><b>${sc.departures.length}</b>表定離境</div>
+    <div class="stat"><b>${sc.arrivals.length}</b>表定抵達</div>
+    <div class="stat"><b>${places.size}</b>個航點</div>
+    <div class="stat"><b>${new Set([...sc.departures, ...sc.arrivals].map((f) => f.airline)).size}</b>家航空公司</div>`;
+  const rows = sc[kind].filter(match).slice().sort((a, b) => a.scheduled.localeCompare(b.scheduled));
+  $("flights").innerHTML = `<p class="muted">${esc(label)}是航空公司公布的<b>定期班表</b>（不含加班機，也沒有延誤、取消等即時狀態）。出發當天再回來看最新狀況。</p>`
+    + (rows.map((f) => flightRow(f, kind)).join("") || `<p class="muted">沒有符合的航班</p>`);
 }
 
 // 一班航班的一列（面板窄，所以用兩行的清單代替表格）
@@ -323,10 +553,12 @@ function flightRow(f, k) {
   const time = f.actual ? `實際 ${esc(f.actual)}` : f.estimated ? `預計 ${esc(f.estimated)}` : "";
   const booking = f.booking ? `<span class="${/客滿|關櫃/.test(f.booking) ? "" : "seat"}">${esc(f.booking)}</span>` : "";
   const sub = [esc(f.airline), place, time, f.gate ? `登機門 ${esc(f.gate)}` : "", booking].filter(Boolean).join(" · ");
-  const planBtn = canPlan(f, k) ? `<button class="plan-btn" data-plan="${esc(k + "|" + f.flight + "|" + f.date)}">🚌 降落後怎麼走</button>` : "";
+  const id = esc(k + "|" + f.flight + "|" + f.date);
+  const planBtn = (canGo(f, k) ? `<button class="plan-btn" data-plan="to|${id}">🧳 怎麼去機場</button>` : "")
+    + (canPlan(f, k) ? `<button class="plan-btn" data-plan="from|${id}">🚌 降落後怎麼走</button>` : "");
   return `<div class="fl ${f.status === "done" ? "past" : ""}">
-    <button class="star ${tracked.includes(f.flight) ? "on" : ""}" data-flight="${esc(f.flight)}" title="追蹤這班">★</button>
-    <div><b>${f.date !== today ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${planBtn}</div>
+    ${f.status === "planned" ? "<span></span>" : `<button class="star ${tracked.includes(f.flight) ? "on" : ""}" data-flight="${esc(f.flight)}" title="追蹤這班">★</button>`}
+    <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${planBtn}</div>
     <div class="sub">${sub}</div></div>`;
 }
 
@@ -337,24 +569,233 @@ function canPlan(f, k) {
   return !!(ap && ap.tdx_city && (k === "arrivals" || ap.flight_min));
 }
 
+// 這班能不能規劃「怎麼去機場」：還沒起飛、沒取消，起飛的機場有設定縣市，而且還來得及（離「該到機場的時間」還有 10 分鐘以上）
+function canGo(f, k) {
+  if (f.status === "cancelled" || f.status === "done" || !lastAlt) return false;
+  const ap = lastAlt.airports[k === "departures" ? "KNH" : f.airport];
+  if (!ap || !ap.tdx_city || (k === "arrivals" && !ap.flight_min)) return false;
+  return checkInTime(f, k, ap).at > addMinutes(twNow().slice(0, 10), twNow().slice(11), 10);
+}
+
 // 點了某個航點：當地天氣＋雙向航班
 function renderAirport(code) {
   const ap = (lastAlt && lastAlt.airports || {})[code] || {};
   const today = state.now.slice(0, 10);
-  const dep = state.departures.filter((f) => f.airport === code);
-  const arr = state.arrivals.filter((f) => f.airport === code);
-  const short = (dep[0] || arr[0] || {}).airport_name || ap.name || code;
-  const count = (list) => list.filter((f) => f.date === today).length;
+  const day = flyDate || today;
+  const short = AIRPORT_SHORT(code, ap);
+  const label = day === today ? "今天" : dayLabel(day);
 
   let h = `<button class="back" id="backHome">← 回金門總覽</button>
     <h2>${esc(ap.name || short)}</h2>${weatherHtml(code, short)}`;
-  h += `<h3>✈️ 金門 → ${esc(short)}（今天 ${count(dep)} 班）</h3>`;
-  h += dep.map((f) => flightRow(f, "departures")).join("") || `<p class="muted">今天沒有金門飛往${esc(short)}的航班</p>`;
-  h += `<h3>✈️ ${esc(short)} → 金門（今天 ${count(arr)} 班）</h3>`;
-  h += arr.map((f) => flightRow(f, "arrivals")).join("") || `<p class="muted">今天沒有${esc(short)}飛往金門的航班</p>`;
+
+  h += dateBarHtml(today, day, "📅 哪天搭機");
+
+  let dep, arr, note = "";
+  if (day === today) {        // 今天：官網即時資料（有延誤、取消、加班機）
+    dep = state.departures.filter((f) => f.airport === code && f.date === today);
+    arr = state.arrivals.filter((f) => f.airport === code && f.date === today);
+  } else {                     // 其他日期：航空公司定期班表
+    const sc = sched[day];
+    if (!sc || sc.loading) {
+      if (!sc) loadSchedule(day);
+      $("airportView").innerHTML = h + `<p class="muted">載入 ${esc(label)} 的班表中…</p>`;
+      return bindAirportView();
+    }
+    if (sc.error) {
+      $("airportView").innerHTML = h + `<p class="alert">無法取得 ${esc(label)} 的班表：${esc(sc.error)}</p>`;
+      return bindAirportView();
+    }
+    dep = sc.departures.filter((f) => f.airport === code);
+    arr = sc.arrivals.filter((f) => f.airport === code);
+    if (sc.last_date && day > sc.last_date) {  // 還沒公布：只顯示提示，不列空的航班表
+      // 航空公司常比班表更早開放訂位（例如春節），所以用「今天有飛這條航線」的航空公司給訂票連結
+      const todays = [...state.departures, ...state.arrivals].filter((f) => f.airport === code);
+      $("airportView").innerHTML = h + `<p class="alert">航空公司目前只公布到 ${esc(dayLabel(sc.last_date))} 的班表，${esc(label)} 還查不到，請過幾天再來看。</p>`
+        + bookingHtml(todays, [], short, label);
+      return bindAirportView();
+    }
+    note = `<p class="muted">${esc(label)}是航空公司公布的<b>定期班表</b>（不含加班機，也沒有即時狀態）。出發當天再回來看延誤、取消。</p>`;
+  }
+  const word = day === today ? "" : "表定 ";
+  h += note;
+  h += bookingHtml(dep, arr, short, label);
+  h += flightGroup("departures", `金門 → ${short}`, dep, `${label} ${word}`, day === today);
+  h += flightGroup("arrivals", `${short} → 金門`, arr, `${label} ${word}`, day === today);
   h += `<p class="muted">飛往金門的航班取消時，同一架飛機的回程通常也會取消。</p>`;
   $("airportView").innerHTML = h;
+  bindAirportView();
+}
+
+// 航空公司官方訂票頁（2026/12 確認過網址；官網要自己選起訖點和日期，也有驗證碼，所以沒辦法幫忙預先填好）
+const BOOKING = {
+  AE: { name: "華信航空", url: "https://www.mandarin-airlines.com/b2c/bookingnpurchase" },
+  B7: { name: "立榮航空", url: "https://www.uniair.com.tw/rwd/B2C/booking/ubk_search.aspx" },
+};
+
+// 「🎫 官網訂票」：只列出這天這條航線有飛的航空公司
+function bookingHtml(dep, arr, short, label) {
+  const used = new Set([...dep, ...arr].map((f) => f.flight.split(" ")[0]));
+  const codes = Object.keys(BOOKING).filter((c) => used.has(c));  // 固定順序：華信、立榮
+  if (!codes.length) return "";
+  return `<div class="booking"><b>🎫 官網訂票</b>${codes.map((c) =>
+    `<a href="${BOOKING[c].url}" target="_blank" rel="noopener">${BOOKING[c].name} 訂位購票 ↗</a>`).join("")}</div>
+    <div class="muted">會另開官方網站，請在官網選「金門 ⇄ ${esc(short)}」和日期（${esc(label)}）。</div>`;
+}
+
+// 金門計程車運價：金門縣政府觀光處公告，113 年 1 月 1 日起實施（2026/12 確認仍是最新公告）
+const KM_TAXI = {
+  base: 100, base_m: 1000,   // 起跳 100 元，含 1,000 公尺
+  step: 5, step_m: 200,      // 之後每 200 公尺 5 元
+  night: 1.2,                // 夜間加收 2 成；春節（除夕前一天到年假結束）全天比照夜間
+  source: "https://kmtd.kinmen.gov.tw/Content_List.aspx?n=4F7D74D0917879A1",
+  report: "082-322694",      // 不按錶收費的檢舉電話：縣府觀光處交通行政科
+};
+const ROAD_FACTOR = [1.2, 1.5];  // 實際路程大約是直線距離的 1.2～1.5 倍（要繞路）
+const TAXI_KMH = 35;             // 金門市區加郊區的平均車速（公里／小時），粗估用
+const CALL_MIN = 10;             // 叫車、等車多留幾分鐘
+
+// 跳錶金額：起跳＋超過 1 公里後每 200 公尺加 5 元（塞車的計時費另計）
+function taxiFare(meters) {
+  return KM_TAXI.base + Math.max(0, Math.ceil((meters - KM_TAXI.base_m) / KM_TAXI.step_m)) * KM_TAXI.step;
+}
+
+// 計程車估算：用直線距離推估路程、日間／夜間車資、車程（都是「最少～最多」兩個數字）
+function taxiEstimate(p) {
+  const km = kmBetween(p.spot, p.ap);
+  const road = ROAD_FACTOR.map((f) => km * f);                                   // 路程範圍（公里）
+  const fare = road.map((d) => taxiFare(d * 1000));                              // 日間車資範圍
+  const night = fare.map((x) => Math.round(x * KM_TAXI.night / 5) * 5);          // 夜間（加 2 成，取到 5 元）
+  const mins = road.map((d) => Math.max(5, Math.round(d / TAXI_KMH * 60)));      // 車程範圍（分鐘）
+  return { road, fare, night, mins };
+}
+const range = ([a, b]) => (a === b ? `${a}` : `${a}～${b}`);
+// 「時:分」，不是今天就在前面加日期
+const whenText = (iso) => (iso.slice(0, 10) === twNow().slice(0, 10) ? iso.slice(11) : `${dayLabel(iso.slice(0, 10))} ${iso.slice(11)}`);
+
+// 只有金門機場的規劃才估計程車（臺灣各縣市費率不同）
+const canTaxi = (p) => p.apCode === "KNH" && p.spot && kmBetween(p.spot, p.ap) <= MAX_KM;
+
+// 「🚕 搭計程車」：去機場算最晚上車時間；降落後算大約幾點到
+function taxiHtml(p) {
+  const { road, fare, night, mins } = taxiEstimate(p);
+  const at = (mins) => addMinutes(p.arriveAt.slice(0, 10), p.arriveAt.slice(11), mins);
+  const [from, to] = p.dir === "to" ? [p.spot.name, p.ap.name] : [p.ap.name, p.spot.name];
+  const when = p.dir === "to"
+    // 最晚上車：該到機場的時間－最久的車程－叫車等車時間
+    ? `建議最晚 <b>${esc(whenText(at(-(mins[1] + CALL_MIN))))}</b> 上車（車程＋多留 ${CALL_MIN} 分鐘叫車、等車）`
+    // 降落後：走出機場就上車，加上車程
+    : `${esc(whenText(p.arriveAt))} 走出機場上車，大約 <b>${esc(range([at(mins[0]), at(mins[1])].map((x) => x.slice(11))))}</b> 到`;
+  return `<h3>🚕 搭計程車</h3>
+    <div class="taxi">
+      從${esc(from)}到${esc(to)}：路程約 ${range(road.map((d) => d.toFixed(1)))} 公里，車程約 ${range(mins)} 分鐘<br>
+      車資約 <b>${range(fare)} 元</b>（日間）；夜間約 ${range(night)} 元<br>
+      ${when}
+    </div>
+    <div class="muted">依<a href="${KM_TAXI.source}" target="_blank" rel="noopener">金門縣政府公告運價 ↗</a>（起跳 100 元含 1 公里，之後每 200 公尺 5 元；夜間加 2 成，春節全天比照夜間）和直線距離推估，塞車的計時費另計，實際以跳錶為準。
+      金門計程車依法要按錶收費，遇到喊價可向縣府觀光處交通行政科 <a href="tel:${KM_TAXI.report}">${KM_TAXI.report}</a> 反映。</div>`;
+}
+
+// 在不在烈嶼（小金門）：金門附近、經度比水頭更西邊
+const onLieyu = (pt) => pt.lat > 24.35 && pt.lat < 24.5 && pt.lng > 118.15 && pt.lng < 118.275;
+// 起點、終點都在大金門，中間卻搭船＝繞到小金門再坐船回來（TDX 漏掉部分公車班次時會這樣排）
+function isDetour(p, r) {
+  if (p.apCode !== "KNH" || onLieyu(p.spot) || onLieyu(p.ap)) return false;
+  return r.legs.some((l) => l.mode === "Ferry");
+}
+
+// 一個方向的航班：收合成一列，顯示班數、下一班、延誤取消；點了才展開全部
+function flightGroup(k, title, list, when, isToday) {
+  if (!list.length) return `<h3>✈️ ${esc(title)}</h3><p class="muted">${esc(when.replace("表定", "").trim())}沒有${esc(title.replace(" → ", "飛往"))}的航班</p>`;
+  const info = [];
+  // 下一班：今天看還沒起飛／抵達、沒取消的；其他日期就是第一班
+  const next = isToday ? list.find((f) => f.status !== "done" && f.status !== "cancelled") : list[0];
+  info.push(next ? `${isToday ? "下一班" : "第一班"} ${next.estimated || next.scheduled} ${next.flight}` : "今天的航班都飛完了");
+  const delayed = list.filter((f) => f.status === "delayed").length;
+  const cancelled = list.filter((f) => f.status === "cancelled").length;
+  if (delayed) info.push(`${delayed} 班延誤`);
+  if (cancelled) info.push(`${cancelled} 班取消`);
+  return `<details class="fl-group" data-group="${k}" ${flOpen[k] ? "open" : ""}>
+    <summary><b>✈️ ${esc(title)}</b>（${esc(when)}${list.length} 班）<span class="muted">${esc(info.join(" · "))}</span></summary>
+    ${list.map((f) => flightRow(f, k)).join("")}</details>`;
+}
+
+// 航點面板的按鈕事件（每次重畫都要重新綁）
+function bindAirportView() {
+  // 記住使用者展開了哪一邊，每 2 分鐘自動重畫時才不會又收起來
+  document.querySelectorAll("#airportView details[data-group]").forEach((d) =>
+    d.addEventListener("toggle", () => (flOpen[d.dataset.group] = d.open)));
   $("backHome").addEventListener("click", () => selectAirport(null));
+}
+
+// 航點的簡稱，例如「臺中」
+const AIRPORT_SHORT = (code, ap) => {
+  const f = state.departures.find((x) => x.airport === code) || state.arrivals.find((x) => x.airport === code);
+  return (f && f.airport_name) || ap.name || code;
+};
+
+// 日期工具：加幾天、顯示成「12/12（五）」
+function addDays(day, n) {
+  const d = new Date(`${day}T12:00:00+08:00`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function dayLabel(day) {
+  const w = "日一二三四五六"[new Date(`${day}T12:00:00+08:00`).getUTCDay()];
+  return `${+day.slice(5, 7)}/${+day.slice(8, 10)}（${w}）`;
+}
+
+// 自製日曆：只列「這個月到 90 天後」的月份，所以不會出現往年，跨年時看得到明年
+function calendarHtml(today, day) {
+  const last = addDays(today, MAX_DAYS);
+  const months = [];
+  for (let m = today.slice(0, 7); m <= last.slice(0, 7); m = addDays(m + "-28", 7).slice(0, 7)) months.push(m);
+  if (!months.includes(calMonth)) calMonth = day.slice(0, 7);
+  let h = `<div class="cal"><div class="months">${months.map((m) =>
+    `<button data-calmonth="${m}" class="${m === calMonth ? "on" : ""}">${m.slice(0, 4)}年${+m.slice(5)}月</button>`).join("")}</div>
+    <div class="grid">${[..."日一二三四五六"].map((w) => `<span class="wd">${w}</span>`).join("")}`;
+  const first = `${calMonth}-01`;
+  const blank = new Date(`${first}T12:00:00+08:00`).getUTCDay();  // 1 號是星期幾，前面空幾格
+  h += "<span></span>".repeat(blank);
+  for (let d = first; d.slice(0, 7) === calMonth; d = addDays(d, 1)) {
+    const cls = [d === day ? "on" : "", d === today ? "today" : "", schedLast && d > schedLast ? "later" : ""].join(" ").trim();
+    const tip = schedLast && d > schedLast ? "航空公司還沒公布這天的班表" : "";
+    h += `<button data-pickday="${d}" class="${cls}" title="${tip}" ${d < today || d > last ? "disabled" : ""}>${+d.slice(8)}</button>`;
+  }
+  h += `</div>${schedLast ? `<div class="muted">淡色的日子航空公司還沒公布班表（目前公布到 ${esc(dayLabel(schedLast))}）</div>` : ""}</div>`;
+  return h;
+}
+
+// 換搭機日期
+// 選哪天：今天／明天／後天，或用日曆選（航班總覽和航點頁共用同一個日期）
+function dateBarHtml(today, day, title) {
+  const quick = [0, 1, 2].map((n) => addDays(today, n));
+  const other = !quick.includes(day);  // 選的是今天、明天、後天以外的日期
+  let h = `<h3>${title}</h3><div class="datebar presets">${quick.map((d, i) =>
+      `<button data-day="${d}" class="${d === day ? "on" : ""}">${["今天", "明天", "後天"][i]}</button>`).join("")}
+    <button data-cal="toggle" class="${other ? "on" : ""}">📅 ${other ? esc(dayLabel(day)) : "其他日期"} ${calOpen ? "▴" : "▾"}</button></div>`;
+  if (calOpen) h += calendarHtml(today, day);
+  return h;
+}
+
+function setFlyDate(day) {
+  const today = state.now.slice(0, 10);
+  flyDate = day === today ? null : day;
+  calOpen = false;
+  renderPanel();
+}
+
+// 抓某一天的定期班表（同一天只抓一次）
+async function loadSchedule(day) {
+  sched[day] = { loading: true };
+  try {
+    const data = await (await fetch("/api/schedule?date=" + day)).json();
+    if (data.error) throw new Error(data.error);
+    sched[day] = data;
+    schedLast = data.last_date || schedLast;
+  } catch (e) {
+    sched[day] = { error: e.message };
+  }
+  if (!plan && !recOn) renderPanel();
 }
 
 // 航點天氣：即時觀測（氣象署局屬測站）＋縣市 36 小時預報
@@ -425,11 +866,13 @@ function notify(title, body) {
   if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body });
 }
 
-// ---------- 降落後怎麼走（TDX 路線規劃） ----------
+// ---------- 路線規劃：降落後怎麼走、怎麼去機場（TDX） ----------
 const MODE = { Bus: "🚌 公車", HighwayBus: "🚌 客運", TRA: "🚆 臺鐵", THSR: "🚄 高鐵", MRT: "🚇 捷運", Metro: "🚇 捷運",
                LRT: "🚈 輕軌", Ferry: "⛴️ 船" };
 const MODE_COLOR = { Bus: "#2563eb", HighwayBus: "#0284c7", TRA: "#7c3aed", THSR: "#ea580c", MRT: "#db2777", Metro: "#db2777", LRT: "#0d9488" };
 const BAGGAGE_MIN = 15;  // 下飛機、領行李大約要多久
+const CHECKIN_MIN = 60;  // 起飛前多久要到機場（國內線一般起飛前 30 分關櫃，多留一點時間）
+const MAX_KM = 80;       // 選的地點離機場超過這個距離，大眾運輸一定規劃不到，就不去查
 
 // 「日期 + 時:分 + 幾分鐘」→ 臺灣時間的 "YYYY-MM-DDTHH:MM"
 function addMinutes(date, hhmm, mins) {
@@ -438,26 +881,49 @@ function addMinutes(date, hhmm, mins) {
 }
 const twNow = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 16);
 
-// 按下某班航班的「降落後怎麼走」
-function startPlan(k, no, date) {
-  const f = state[k].find((x) => x.flight === no && x.date === date);
-  if (!f) return;
-  const apCode = k === "departures" ? f.airport : "KNH";
-  const ap = lastAlt.airports[apCode];
-  const base = f.actual || f.estimated || f.scheduled;  // 有實際或預計時間就用，比表定準
-  let arriveAt, how;
-  if (k === "departures") {  // 金門出發：起飛時間＋飛行時間＋領行李
-    arriveAt = addMinutes(f.date, base, ap.flight_min + BAGGAGE_MIN);
-    how = `${f.actual ? "實際" : f.estimated ? "預計" : "表定"}起飛 ${base}＋飛行約 ${ap.flight_min} 分＋下機領行李 ${BAGGAGE_MIN} 分`;
-  } else {                    // 飛回金門：抵達時間＋領行李
-    arriveAt = addMinutes(f.date, base, BAGGAGE_MIN);
-    how = `${f.actual ? "實際" : f.estimated ? "預計" : "表定"}抵達 ${base}＋下機領行李 ${BAGGAGE_MIN} 分`;
+// 「怎麼去機場」：算出起飛時間和最晚幾點要到機場
+// 金門出發的航班直接用起飛時間；從臺灣飛回金門的航班只有抵達時間，所以用「抵達－飛行時間」推算起飛
+function checkInTime(f, k, ap) {
+  const base = f.estimated || f.scheduled;
+  const word = f.estimated ? "預計" : "表定";
+  if (k === "departures") {
+    return { at: addMinutes(f.date, base, -CHECKIN_MIN),
+             how: `${word}起飛 ${base}，起飛前 ${CHECKIN_MIN} 分到機場` };
   }
-  plan = { k, flight: f, apCode, ap, arriveAt, how, dest: null, result: null,
-           loading: false, error: null, pick: 0, rt: {} };
+  const takeoff = addMinutes(f.date, base, -ap.flight_min);
+  return { at: addMinutes(takeoff.slice(0, 10), takeoff.slice(11), -CHECKIN_MIN),
+           how: `${word}抵達金門 ${base}－飛行約 ${ap.flight_min} 分＝約 ${takeoff.slice(11)} 起飛，起飛前 ${CHECKIN_MIN} 分到機場` };
+}
+
+// 按下某班航班的「降落後怎麼走」（dir="from"）或「怎麼去機場」（dir="to"）
+function startPlan(dir, k, no, date) {
+  const list = date === state.now.slice(0, 10) ? state[k] : (sched[date] && sched[date][k]) || [];
+  const f = list.find((x) => x.flight === no && x.date === date);
+  if (!f) return;
+  let apCode, arriveAt, how;
+  if (dir === "to") {          // 去機場：起飛的那個機場
+    apCode = k === "departures" ? "KNH" : f.airport;
+    ({ at: arriveAt, how } = checkInTime(f, k, lastAlt.airports[apCode]));
+  } else {                     // 降落後：降落的那個機場
+    apCode = k === "departures" ? f.airport : "KNH";
+    const ap = lastAlt.airports[apCode];
+    const base = f.actual || f.estimated || f.scheduled;  // 有實際或預計時間就用，比表定準
+    const word = f.actual ? "實際" : f.estimated ? "預計" : "表定";
+    if (k === "departures") {  // 金門出發：起飛時間＋飛行時間＋領行李
+      arriveAt = addMinutes(f.date, base, ap.flight_min + BAGGAGE_MIN);
+      how = `${word}起飛 ${base}＋飛行約 ${ap.flight_min} 分＋下機領行李 ${BAGGAGE_MIN} 分`;
+    } else {                    // 飛回金門：抵達時間＋領行李
+      arriveAt = addMinutes(f.date, base, BAGGAGE_MIN);
+      how = `${word}抵達 ${base}＋下機領行李 ${BAGGAGE_MIN} 分`;
+    }
+  }
+  // arriveAt：降落後＝走出機場的時間；去機場＝最晚要到機場的時間
+  // spot：使用者選的地點（降落後＝目的地；去機場＝出發地）
+  plan = { dir, k, flight: f, apCode, ap: lastAlt.airports[apCode], arriveAt, how, spot: null, result: null,
+           loading: false, error: null, pick: 0, rt: {}, locating: false };
   renderPanel();
   drawPlan();
-  if (map) map.setView([ap.lat, ap.lng], 12);
+  if (map) centerMap([plan.ap.lat, plan.ap.lng], 12);
   $("panel").scrollTop = 0;
 }
 
@@ -465,18 +931,33 @@ function endPlan() {
   plan = null;
   planToken++;
   drawPlan();  // 清掉路線、把航線放回地圖
+  if (ferryOn) ferryFitKey = "";  // 回到小三通頁，地圖重新框整條路線
   renderPanel();
-  setMapView(mapView);
+  if (!ferryOn) setMapView(mapView);
 }
 
-// 選了目的地（常用地點或地圖上點的位置）就去查路線
-async function setDest(dest) {
+// 兩點的大約距離（公里）
+function kmBetween(a, b) {
+  const dx = (b.lng - a.lng) * 111.32 * Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180);
+  return Math.hypot(dx, (b.lat - a.lat) * 110.57);
+}
+
+// 選了地點（常用地點、地圖上點的位置、目前位置）就去查路線
+async function setSpot(spot) {
   if (!plan) return;
-  Object.assign(plan, { dest, result: null, error: null, loading: true, pick: 0, rt: {} });
+  const token = ++planToken;
+  Object.assign(plan, { spot, result: null, error: null, loading: true, pick: 0, rt: {}, locating: false });
+  const km = kmBetween(spot, plan.ap);
+  if (km > MAX_KM) {  // 太遠（例如人在臺北卻要規劃去金門機場）：不浪費 TDX 查詢次數
+    Object.assign(plan, { loading: false, error: `這個地點離${plan.ap.name}約 ${Math.round(km)} 公里，不在同一個地區，沒辦法用大眾運輸規劃` });
+  }
   renderPanel();
   drawPlan();
-  const token = ++planToken;
-  const q = new URLSearchParams({ from: `${plan.ap.lat},${plan.ap.lng}`, to: `${dest.lat},${dest.lng}`, depart: plan.arriveAt });
+  if (!plan.loading) return;
+  const here = `${spot.lat},${spot.lng}`, airport = `${plan.ap.lat},${plan.ap.lng}`;
+  const q = new URLSearchParams(plan.dir === "to"
+    ? { from: here, to: airport, arrive: plan.arriveAt }       // 去機場：指定「幾點前要到」
+    : { from: airport, to: here, depart: plan.arriveAt });     // 降落後：指定「幾點出發」
   try {
     const res = await fetch("/api/route?" + q);
     const data = await res.json();
@@ -493,67 +974,113 @@ async function setDest(dest) {
   fetchRealtime();
 }
 
+// 「📍 目前位置」：瀏覽器會先問使用者同不同意提供位置
+function useMyLocation() {
+  if (!navigator.geolocation) { plan.error = "這個瀏覽器不支援定位"; return renderPanel(); }
+  const p = plan;
+  p.locating = true;
+  renderPanel();
+  navigator.geolocation.getCurrentPosition(
+    (pos) => { if (plan === p) setSpot({ name: "目前位置", lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5) }); },
+    (err) => {
+      if (plan !== p) return;
+      p.locating = false;
+      p.error = err.code === 1 ? "你沒有允許網頁取得位置，可以改選常用地點或在地圖上點" : "暫時取得不到位置，請改選常用地點或在地圖上點";
+      renderPanel();
+    },
+    { timeout: 10000, maximumAge: 60000 });
+}
+
 // 目前選的走法裡，第一段公車如果 90 分鐘內就要上車，查它的即時到站
-async function fetchRealtime() {
-  const opt = plan && plan.result && plan.result.routes[plan.pick];
+// p：航班規劃（plan）或島上交通（trip）；city：TDX 的縣市代碼
+async function fetchRealtime(p = plan, city = p && p.ap && p.ap.tdx_city) {
+  const opt = p && p.result && p.result.routes[p.pick];
   const leg = opt && opt.legs.find((l) => l.mode === "Bus");
   if (!leg) return;
-  const key = `${plan.pick}`;
+  const key = `${p.pick}`;
   const boardMs = new Date(`${opt.date}T${leg.from.time}:00+08:00`).getTime();
-  if (boardMs - Date.now() > 90 * 60000) { plan.rt[key] = { later: true }; return renderPanel(); }
-  if (plan.rt[key]) return;
-  plan.rt[key] = { loading: true };
+  if (boardMs - Date.now() > 90 * 60000) { p.rt[key] = { later: true }; return renderPanel(); }
+  if (p.rt[key] || !city) return;
+  p.rt[key] = { loading: true };
   renderPanel();
-  const q = new URLSearchParams({ city: plan.ap.tdx_city, route: leg.name, board: leg.from.name, alight: leg.to.name,
+  const q = new URLSearchParams({ city, route: leg.name, board: leg.from.name, alight: leg.to.name,
     board_at: `${leg.from.lat},${leg.from.lng}`, alight_at: `${leg.to.lat},${leg.to.lng}` });
-  const p = plan;
   try {
     const data = await (await fetch("/api/bus_realtime?" + q)).json();
     p.rt[key] = data.error ? { error: data.error } : data;
   } catch (e) {
     p.rt[key] = { error: e.message };
   }
-  if (plan === p) renderPanel();
+  if (plan === p || trip === p) renderPanel();
 }
 
 function renderPlan() {
-  const p = plan, f = p.flight;
+  const p = plan, f = p.flight, toAirport = p.dir === "to";
+  // 時間只寫「時:分」；不是今天的話前面加日期，例如「12/12（五） 10:20」
+  const at = p.arriveAt.slice(0, 10) === twNow().slice(0, 10) ? p.arriveAt.slice(11) : `${dayLabel(p.arriveAt.slice(0, 10))} ${p.arriveAt.slice(11)}`;
   const short = p.apCode === "KNH" ? "金門" : f.airport_name;
-  const landed = p.arriveAt < twNow();
-  let h = `<button class="back" id="planBack">← 返回</button>
-    <h2>🚌 ${esc(f.flight)} 降落${esc(short)}後怎麼走</h2>
-    <div class="muted">預估 <b>${esc(p.arriveAt.slice(11))}</b> 走出${esc(p.ap.name)}（${esc(p.how)}）${landed ? "；這個時間已經過了，改從現在開始規劃" : ""}</div>
+  const presets = (p.ap.places || []).map((pl, i) =>
+    `<button data-preset="${i}" class="${p.spot && p.spot.name === pl.name ? "on" : ""}">${esc(pl.name)}</button>`).join("");
+  let h = `<button class="back" id="planBack">← 返回</button>`;
+  if (toAirport) {
+    h += `<h2>🧳 ${esc(f.flight)} 怎麼去${esc(short)}機場</h2>
+    <div class="muted">目標：<b>${esc(at)}</b> 前到${esc(p.ap.name)}（${esc(p.how)}）</div>
+    <h3>從哪裡出發</h3>
+    <div class="presets">${presets}<button data-locate="1" class="${p.spot && p.spot.name === "目前位置" ? "on" : ""}">${p.locating ? "定位中…" : "📍 目前位置"}</button></div>
+    <div class="muted">${p.spot ? `目前：<b>${esc(p.spot.name)}</b>　` : ""}也可以直接在地圖上點一下你從哪裡出發</div>`;
+  } else {
+    const landed = p.arriveAt < twNow();
+    h += `<h2>🚌 ${esc(f.flight)} 降落${esc(short)}後怎麼走</h2>
+    <div class="muted">預估 <b>${esc(at)}</b> 走出${esc(p.ap.name)}（${esc(p.how)}）${landed ? "；這個時間已經過了，改從現在開始規劃" : ""}</div>
     <h3>目的地</h3>
-    <div class="presets">${(p.ap.places || []).map((pl, i) =>
-      `<button data-preset="${i}" class="${p.dest && p.dest.name === pl.name ? "on" : ""}">${esc(pl.name)}</button>`).join("")}</div>
-    <div class="muted">${p.dest ? `目前：<b>${esc(p.dest.name)}</b>　` : ""}也可以直接在地圖上點一下你要去的地方</div>`;
+    <div class="presets">${presets}</div>
+    <div class="muted">${p.spot ? `目前：<b>${esc(p.spot.name)}</b>　` : ""}也可以直接在地圖上點一下你要去的地方</div>`;
+  }
 
   if (p.loading) h += `<p class="muted">規劃中…（查詢交通部 TDX，可能要幾秒）</p>`;
   else if (p.error) h += `<p class="alert">無法規劃路線：${esc(p.error)}</p>`;
   else if (p.result && !p.result.routes.length) {
-    h += `<p class="alert">這個時間查不到大眾運輸的走法（可能已經收班，或目的地離站牌太遠），建議改搭計程車。</p>`;
+    h += toAirport
+      ? `<p class="alert">查不到能在 ${esc(p.arriveAt.slice(11))} 前到機場的大眾運輸（可能還沒發車，或出發地離站牌太遠），建議改搭計程車。</p>`
+      : `<p class="alert">這個時間查不到大眾運輸的走法（可能已經收班，或目的地離站牌太遠），建議改搭計程車。</p>`;
   } else if (p.result) {
-    h += `<h3>走法（${p.result.routes.length} 種）</h3>`;
+    // 大眾運輸慢很多（最快也要 1 小時以上、而且是計程車的 3 倍以上），或每種走法都要繞小金門：提醒改搭計程車
+    if (canTaxi(p)) {
+      const fastest = Math.min(...p.result.routes.map((r) => r.minutes));
+      const t = taxiEstimate(p);
+      const allDetour = p.result.routes.every((r) => isDetour(p, r));
+      if (allDetour || (fastest >= 60 && fastest >= 3 * t.mins[1])) {
+        h += `<p class="alert">⚠️ 這段大眾運輸${allDetour ? "要繞到小金門再搭船回來" : "要繞路"}，最快也要 ${fastest} 分鐘；搭計程車約 ${range(t.mins)} 分鐘、${range(t.fare)} 元，見下方「🚕 搭計程車」。</p>`;
+      }
+    }
+    h += `<h3>走法（${p.result.routes.length} 種，${toAirport ? "越晚出發的排越前面" : "越早到的排越前面"}）</h3>`;
     h += p.result.routes.map((r, i) => {
       const rides = r.legs.filter((l) => l.type === "transit").map((l) => `${(MODE[l.mode] || l.mode).split(" ")[0]} ${esc(l.name)}`).join(" → ");
+      // 去機場：算出比目標早幾分鐘到，讓使用者知道緩衝夠不夠
+      const spare = toAirport ? Math.round((new Date(`${p.arriveAt}:00+08:00`) - new Date(`${r.date}T${r.end}:00+08:00`)) / 60000) : null;
       return `<div class="opt ${i === p.pick ? "on" : ""}" data-opt="${i}">
-        <b>${esc(r.start)} 出發 → ${esc(r.end)} 抵達</b>　${r.minutes} 分鐘
-        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div></div>`;
+        <b>${toAirport ? "最晚 " : ""}${esc(r.start)} 出發 → ${esc(r.end)} 抵達</b>　${r.minutes} 分鐘${spare != null ? `　<span class="muted">（提早 ${spare} 分到）</span>` : ""}
+        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div>
+        ${isDetour(p, r) ? `<div class="muted">⚠️ 繞經小金門再搭船</div>` : ""}</div>`;
     }).join("");
     h += stepsHtml(p.result.routes[p.pick], p.rt[`${p.pick}`]);
     h += `<p class="muted">路線與時刻來自交通部 TDX 路線規劃，依表定班表計算；實際以業者公告為準。</p>`;
   }
+  // 金門機場（去機場、降落後都算）：另外估計搭計程車（臺灣各縣市費率不同，目前只做金門）
+  if (canTaxi(p)) h += taxiHtml(p);
+  if (p.result && p.result.routes.length) h += `<button class="save-btn" data-save="plan">📌 把這個走法存成紀錄</button>`;
   $("planView").innerHTML = h;
   $("planBack").addEventListener("click", endPlan);
 }
 
 // 一種走法的每一步
-function stepsHtml(r, rt) {
+// ends：島上交通用的頭尾文字 { head, tail, walkTo }；沒給就照航班規劃（機場 ⇄ 地點）
+function stepsHtml(r, rt, ends) {
   let firstBus = true;
   const items = r.legs.map((l) => {
     if (l.type === "waiting") return l.minutes >= 1 ? `<li><span class="ic">⏳</span>在「${esc(l.from.name)}」等車 ${l.minutes} 分鐘</li>` : "";
     if (l.type !== "transit") {  // 步行
-      const to = l.to.name ? `「${esc(l.to.name)}」` : "目的地";
+      const to = l.to.name ? `「${esc(l.to.name)}」` : ends ? ends.walkTo : plan.dir === "to" ? "機場" : "目的地";
       return l.minutes >= 1 || l.meters > 50 ? `<li><span class="ic">🚶</span>步行 ${l.minutes} 分鐘（約 ${l.meters} 公尺）到${to}</li>` : "";
     }
     let live = "";
@@ -566,7 +1093,10 @@ function stepsHtml(r, rt) {
       ${esc(l.from.time)} 在「${esc(l.from.name)}」上車 → ${esc(l.to.time)} 在「${esc(l.to.name)}」下車
       <span class="muted">（${l.stop_count} 站、${l.minutes} 分鐘${l.fare ? `、${l.fare} 元` : ""}）</span>${live}</li>`;
   }).join("");
-  return `<ul class="steps"><li><span class="ic">✈️</span>${esc(r.start)} 從機場出發</li>${items}<li><span class="ic">📍</span>${esc(r.end)} 抵達${esc(plan.dest.name)}</li></ul>`;
+  const [head, tail] = ends ? [ends.head, ends.tail] : plan.dir === "to"
+    ? [`<span class="ic">🏠</span>${esc(r.start)} 從${esc(plan.spot.name)}出發`, `<span class="ic">✈️</span>${esc(r.end)} 抵達${esc(plan.ap.name)}，去櫃檯報到`]
+    : [`<span class="ic">✈️</span>${esc(r.start)} 從機場出發`, `<span class="ic">📍</span>${esc(r.end)} 抵達${esc(plan.spot.name)}`];
+  return `<ul class="steps"><li>${head}</li>${items}<li>${tail}</li></ul>`;
 }
 
 function realtimeHtml(rt) {
@@ -591,14 +1121,20 @@ function drawPlan() {
   if (!plan) return;
   const pts = [[plan.ap.lat, plan.ap.lng]];
   L.circleMarker(pts[0], { radius: 9, color: "#fff", weight: 3, fillColor: "#12324f", fillOpacity: 1 })
-    .bindTooltip(`✈️ 降落：${plan.ap.name}`, { permanent: true, direction: "top", offset: [0, -8], className: "ap-label sel" }).addTo(layer);
-  if (plan.dest) {
-    pts.push([plan.dest.lat, plan.dest.lng]);
+    .bindTooltip(`✈️ ${plan.dir === "to" ? "搭機" : "降落"}：${plan.ap.name}`, { permanent: true, direction: "top", offset: [0, -8], className: "ap-label sel" }).addTo(layer);
+  if (plan.spot) {
+    pts.push([plan.spot.lat, plan.spot.lng]);
     L.circleMarker(pts[1], { radius: 9, color: "#fff", weight: 3, fillColor: "#d63131", fillOpacity: 1 })
-      .bindTooltip(`📍 ${plan.dest.name}`, { permanent: true, direction: "top", offset: [0, -8], className: "ap-label" }).addTo(layer);
+      .bindTooltip(`${plan.dir === "to" ? "🏠 出發" : "📍"} ${plan.spot.name}`, { permanent: true, direction: "top", offset: [0, -8], className: "ap-label" }).addTo(layer);
   }
   const r = plan.result && plan.result.routes[plan.pick];
-  for (const l of r ? r.legs : []) {
+  if (r) drawLegs(layer, r.legs, pts);
+  if (pts.length > 1) fitMap(pts, { maxZoom: 15 });
+}
+
+// 在地圖圖層上畫一種走法的每一段（搭車＝彩色實線、步行＝灰色虛線），經過的點加進 pts 給框選用
+function drawLegs(layer, legs, pts) {
+  for (const l of legs) {
     const a = [l.from.lat, l.from.lng], b = [l.to.lat, l.to.lng];
     if (a[0] == null || b[0] == null) continue;
     if (l.type === "transit") {
@@ -612,45 +1148,722 @@ function drawPlan() {
       L.polyline([a, b], { color: "#6b7684", weight: 3, dashArray: "4 6" }).bindTooltip(`步行 ${l.minutes} 分鐘`, { sticky: true }).addTo(layer);
     }
   }
-  if (pts.length > 1) map.fitBounds(pts, { padding: [50, 50], maxZoom: 15 });
+}
+
+// ---------- 🚌 島上交通：在地圖上選起點、終點，規劃大眾運輸 ----------
+// next：下次點地圖要設定哪一個（起點 from／終點 to）
+// mode：depart＝幾點出發、arrive＝幾點前要到；time：使用者選的「時:分」（空的＝現在出發）
+// day：指定哪一天（從小三通頁帶過來的日期；空的＝今天，比現在早的時間當成明天）
+let trip = { from: null, to: null, next: "from", mode: "depart", time: "", day: "", result: null, loading: false,
+             error: null, pick: 0, rt: {}, locating: false };
+let tripToken = 0;     // 每次查路線加一，晚回來的舊結果就丟掉
+let tripFitKey = "";   // 地圖上次框的是哪組結果，避免每次重畫都移動地圖
+const TRIP_COLOR = { from: "#1f9d55", to: "#d63131" };
+const TRIP_NAME = { from: "起點", to: "終點" };
+
+// 現在是不是在島上交通頁（沒有在規劃航班、小三通、看航點）
+const tripOn = () => !plan && !ferryOn && !selected && mapView === "island";
+
+// 常用地點：金門機場＋設定檔裡金門的地點（金門大學、金城車站…）
+function tripPlaces() {
+  const knh = lastAlt && lastAlt.airports.KNH;
+  return knh ? [{ name: "金門機場", lat: knh.lat, lng: knh.lng }, ...(knh.places || [])] : [];
+}
+
+// 使用者選的時間 → 「YYYY-MM-DDTHH:MM」；比現在早的時間當成明天
+function tripWhen() {
+  const now = twNow();
+  if (!trip.time) return now;
+  if (trip.day && trip.day > now.slice(0, 10)) return `${trip.day}T${trip.time}`;
+  const iso = `${now.slice(0, 10)}T${trip.time}`;
+  return iso < now ? `${addDays(now.slice(0, 10), 1)}T${trip.time}` : iso;
+}
+
+// 在不在金門（大金門＋小金門）附近：兩點都在才估計程車（臺灣各縣市費率不同）
+const inKinmen = (pt) => pt.lat > 24.35 && pt.lat < 24.56 && pt.lng > 118.15 && pt.lng < 118.5;
+
+// 設定起點或終點；兩個都有了就查路線
+function setTripPoint(which, pt) {
+  trip[which] = pt;
+  trip.next = which === "from" && !trip.to ? "to" : which;  // 先選起點，接著選終點；之後點地圖就是改剛剛那個
+  planTrip();
+}
+
+async function planTrip() {
+  const t = trip, token = ++tripToken;
+  Object.assign(t, { result: null, error: null, loading: false, pick: 0, rt: {}, locating: false });
+  if (t.from && t.to) {
+    const km = kmBetween(t.from, t.to);
+    if (km > MAX_KM) t.error = `兩個地點相距約 ${Math.round(km)} 公里，不在同一個地區，沒辦法用大眾運輸規劃`;
+    else if (km < 0.2) t.error = "起點和終點太近了，走路就到";
+    else t.loading = true;
+  }
+  renderPanel();
+  if (!t.loading) return;
+  const q = new URLSearchParams({ from: `${t.from.lat},${t.from.lng}`, to: `${t.to.lat},${t.to.lng}`, [t.mode]: tripWhen() });
+  try {
+    const data = await (await fetch("/api/route?" + q)).json();
+    if (token !== tripToken) return;  // 使用者已經換了地點或時間，這個結果不要了
+    if (data.error) throw new Error(data.error);
+    t.result = data;
+  } catch (e) {
+    if (token !== tripToken) return;
+    t.error = e.message;
+  }
+  t.loading = false;
+  renderPanel();
+  fetchRealtime(trip, "KinmenCounty");  // 公車即時動態：目前只查金門的公車（島上交通）
+}
+
+// 「📍 目前位置」當起點
+function tripLocate() {
+  if (!navigator.geolocation) { trip.error = "這個瀏覽器不支援定位"; return renderPanel(); }
+  trip.locating = true;
+  renderPanel();
+  navigator.geolocation.getCurrentPosition(
+    (pos) => setTripPoint("from", { name: "目前位置", lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5) }),
+    (err) => {
+      trip.locating = false;
+      trip.error = err.code === 1 ? "你沒有允許網頁取得位置，可以改選常用地點或在地圖上點" : "暫時取得不到位置，請改選常用地點或在地圖上點";
+      renderPanel();
+    },
+    { timeout: 10000, maximumAge: 60000 });
+}
+
+function renderTrip() {
+  const t = trip;
+  const pt = (k) => `<div class="trip-pt ${t.next === k ? "on" : ""}" data-tpt="${k}" title="點這裡，再到地圖上點一下改${TRIP_NAME[k]}">
+      <i style="background:${TRIP_COLOR[k]}"></i><b>${TRIP_NAME[k]}</b>　${t[k] ? esc(t[k].name) : `<span class="muted">在地圖上點一下選${TRIP_NAME[k]}</span>`}</div>`;
+  const places = tripPlaces().map((pl, i) => `<button data-tplace="${i}">${esc(pl.name)}</button>`).join("");
+  const when = tripWhen();
+  let h = `<h2>🚌 島上交通：路線規劃</h2>
+    <div class="muted">在地圖上點兩下：先點起點、再點終點。要改哪一個，先點下面那一格再點地圖。</div>
+    <div class="trip-pts">${pt("from")}${pt("to")}<button class="trip-swap" data-tswap="1" title="起點、終點對調">⇅</button></div>
+    <div class="muted">常用地點（設成目前選的「${TRIP_NAME[t.next]}」）：</div>
+    <div class="presets">${places}<button data-tlocate="1">${t.locating ? "定位中…" : "📍 目前位置"}</button></div>
+    <div class="trip-time">
+      <button data-tnow="1" class="${!t.time ? "on" : ""}">現在出發</button>
+      <select data-trip="mode"><option value="depart" ${t.mode === "depart" ? "selected" : ""}>出發時間</option>
+        <option value="arrive" ${t.mode === "arrive" ? "selected" : ""}>幾點前到</option></select>
+      <input type="time" data-trip="time" value="${esc(t.time)}">
+      ${t.time ? `<span class="muted">${esc(whenText(when))} ${t.mode === "arrive" ? "前到" : "出發"}</span>` : ""}
+    </div>`;
+
+  if (!t.from || !t.to) h += `<p class="muted">選好起點和終點就會列出大眾運輸怎麼走。</p>`;
+  else if (t.loading) h += `<p class="muted">規劃中…（查詢交通部 TDX，可能要幾秒）</p>`;
+  else if (t.error) h += `<p class="alert">無法規劃路線：${esc(t.error)}</p>`;
+  else if (t.result && !t.result.routes.length) {
+    h += `<p class="alert">這個時間查不到大眾運輸的走法（可能已經收班，或地點離站牌太遠），可以換個時間或改搭計程車。</p>`;
+  } else if (t.result) {
+    const arrive = t.mode === "arrive";
+    h += `<h3>走法（${t.result.routes.length} 種，${arrive ? "越晚出發的排越前面" : "越早到的排越前面"}）</h3>`;
+    h += t.result.routes.map((r, i) => {
+      const rides = r.legs.filter((l) => l.type === "transit").map((l) => `${(MODE[l.mode] || l.mode).split(" ")[0]} ${esc(l.name)}`).join(" → ");
+      // 起終點都在大金門，中間卻搭船＝繞到小金門再坐船回來（TDX 漏掉部分公車班次時會這樣排）
+      const detour = inKinmen(t.from) && inKinmen(t.to) && !onLieyu(t.from) && !onLieyu(t.to) && r.legs.some((l) => l.mode === "Ferry");
+      return `<div class="opt ${i === t.pick ? "on" : ""}" data-topt="${i}">
+        <b>${arrive ? "最晚 " : ""}${esc(r.start)} 出發 → ${esc(r.end)} 抵達</b>　${r.minutes} 分鐘
+        <div class="muted">${rides || "步行"}${r.transfers ? `　轉乘 ${r.transfers} 次` : ""}${r.fare ? `　約 ${r.fare} 元` : ""}</div>
+        ${detour ? `<div class="muted">⚠️ 繞經小金門再搭船，建議改搭計程車</div>` : ""}</div>`;
+    }).join("");
+    const r = t.result.routes[t.pick];
+    h += stepsHtml(r, t.rt[`${t.pick}`], {
+      head: `<span class="ic">🟢</span>${esc(r.start)} 從${esc(t.from.name)}出發`,
+      tail: `<span class="ic">🔴</span>${esc(r.end)} 抵達${esc(t.to.name)}`,
+      walkTo: "終點" });
+    h += `<p class="muted">路線與時刻來自交通部 TDX 路線規劃，依表定班表計算；實際以業者公告為準。</p>`;
+  }
+  // 兩點都在金門：另外估計搭計程車（車資依縣府公告運價）
+  if (t.from && t.to && inKinmen(t.from) && inKinmen(t.to) && !t.loading) {
+    const { road, fare, night, mins } = taxiEstimate({ spot: t.from, ap: t.to });
+    h += `<h3>🚕 搭計程車</h3>
+      <div class="taxi">路程約 ${range(road.map((d) => d.toFixed(1)))} 公里，車程約 ${range(mins)} 分鐘<br>
+        車資約 <b>${range(fare)} 元</b>（日間）；夜間約 ${range(night)} 元</div>
+      <div class="muted">依<a href="${KM_TAXI.source}" target="_blank" rel="noopener">金門縣政府公告運價 ↗</a>和直線距離推估，實際以跳錶為準；遇到喊價可撥 <a href="tel:${KM_TAXI.report}">${KM_TAXI.report}</a> 反映。</div>`;
+  }
+  if (t.result && t.result.routes.length && !t.loading) h += `<button class="save-btn" data-save="trip">📌 把這個走法存成紀錄</button>`;
+  $("islandView").innerHTML = h;
+}
+
+// 在地圖上畫起點、終點和選到的走法；不在島上交通頁就清掉
+function drawTrip() {
+  if (!map) return;
+  if (recOn) return;  // 看紀錄時地圖交給紀錄頁，關掉紀錄頁再畫
+  const layer = mapLayers.trip;
+  layer.clearLayers();
+  // 島上交通頁先藏起航線：線會穿過金門東半部，選地點時容易點到而跳去航點頁
+  if (tripOn()) map.removeLayer(mapLayers.flights);
+  else if (!plan && !ferryOn && !map.hasLayer(mapLayers.flights)) mapLayers.flights.addTo(map);
+  if (!tripOn()) return;
+  const pts = [];
+  for (const k of ["from", "to"]) {
+    const p = trip[k];
+    if (!p) continue;
+    pts.push([p.lat, p.lng]);
+    L.circleMarker([p.lat, p.lng], { radius: 9, color: "#fff", weight: 3, fillColor: TRIP_COLOR[k], fillOpacity: 1 })
+      .bindTooltip(`${k === "from" ? "🟢" : "🔴"} ${p.name}`, { permanent: true, direction: "top", offset: [0, -8], className: "ap-label" }).addTo(layer);
+  }
+  const r = trip.result && trip.result.routes[trip.pick];
+  if (r) drawLegs(layer, r.legs, pts);
+  // 有新的結果（或換了走法）才移動地圖
+  const key = r ? `${tripToken}|${trip.pick}` : "";
+  if (key && key !== tripFitKey && pts.length > 1) fitMap(pts, { maxZoom: 15 });
+  tripFitKey = key;
+}
+
+// ---------- 🚢 小三通規劃：臺灣 ✈️ 金門 🚕 水頭碼頭 ⛴️ 廈門／泉州（含回程） ----------
+const PIER_MIN = 60;    // 建議開船前多久到碼頭報到、劃位、出境（官方沒有明定，自訂；連假人多要更早）
+const CLEAR_MIN = 30;   // 回程下船後：入境通關、領行李大約多久（自訂）
+const FERRY_AIRPORTS = ["TSA", "RMQ", "TNN", "KHH"];  // 有設定飛行時間的臺灣機場
+const LOCAL = "KNH";  // 出發地／回程目的地選「金門」：人已經在金門，不用搭飛機
+
+function openFerry() {
+  if (recOn) closeRecords(false);
+  const today = state.now.slice(0, 10);
+  if (plan) { plan = null; planToken++; drawPlan(); }
+  selected = null;
+  ferryOn = true;
+  ferry = ferry || { from: "TSA", date: today, route: "KMXM", back: "", backTo: "TSA", goPick: null, backPick: null };
+  ferryFitKey = "";
+  drawMapFlights();
+  renderPanel();
+  $("panel").scrollTop = 0;
+  showSidebar();
+}
+
+function closeFerry(render = true) {
+  ferryOn = false;
+  if (map) {
+    mapLayers.ferry.clearLayers();
+    if (!map.hasLayer(mapLayers.flights)) mapLayers.flights.addTo(map);
+  }
+  if (render) { renderPanel(); setMapView(mapView); }
+}
+
+// 抓某一天的小三通船班（同一天只抓一次）
+async function loadFerry(day) {
+  ferryShips[day] = { loading: true };
+  try {
+    const data = await (await fetch("/api/ferry?date=" + day)).json();
+    if (data.error) throw new Error(data.error);
+    ferryShips[day] = data;
+  } catch (e) {
+    ferryShips[day] = { error: e.message };
+  }
+  if (ferryOn && !plan) renderPanel();
+}
+
+// 某天的航班（今天用官網即時資料，其他天用定期班表）；還在載入回傳 null
+function flightsOn(day, k) {
+  if (day === state.now.slice(0, 10)) return state[k].filter((f) => f.date === day);
+  const sc = sched[day];
+  if (!sc) { loadSchedule(day); return null; }
+  if (sc.loading) return null;
+  if (sc.error) return { error: sc.error };
+  if (sc.last_date && day > sc.last_date) return { error: `航空公司目前只公布到 ${dayLabel(sc.last_date)} 的班表` };
+  return sc[k];
+}
+
+// 某天、某航線的船班；還在載入回傳 null
+function shipsOn(day, routeId) {
+  const d = ferryShips[day];
+  if (!d) { loadFerry(day); return null; }
+  if (d.loading) return null;
+  if (d.error) return { error: d.error };
+  const r = d.routes.find((x) => x.route_id === routeId);
+  if (!r) return { error: "沒有這條航線的資料" };
+  if (r.status === "not_published") return { error: `航港局還沒公布 ${+day.slice(5, 7)} 月的小三通船班表，請過幾天再查`, route: r };
+  if (r.status === "irregular") return { error: "這天船班有異動（停航或加班船），請看航港局公告的 PDF", route: r };
+  return { route: r };
+}
+
+const T = (iso) => iso.slice(11);  // "YYYY-MM-DDTHH:MM" → "HH:MM"
+const minsBetween = (a, b) => Math.round((new Date(`${b}:00+08:00`) - new Date(`${a}:00+08:00`)) / 60000);
+
+// 金門機場 ↔ 水頭碼頭的計程車時間（取「最久」那個，比較保險）
+function pierTaxi(route) {
+  const est = taxiEstimate({ spot: route.pier, ap: lastAlt.airports.KNH });
+  return { ...est, worst: est.mins[1] + CALL_MIN };
+}
+
+// 去程：每班「臺灣 → 金門」航班，算出到碼頭的時間和趕得上的第一班船
+function goOptions(day, route) {
+  const ap = lastAlt.airports[ferry.from];
+  const taxi = pierTaxi(route);
+  const flights = flightsOn(day, "arrivals");
+  if (!flights || flights.error) return flights;
+  return flights.filter((f) => f.airport === ferry.from).map((f) => {
+    const land = addMinutes(f.date, f.actual || f.estimated || f.scheduled, 0);
+    // 起飛時間：定期班表有寫就用；今天的即時資料沒有，用「抵達－飛行時間」推估（畫面上標「約」）
+    const takeoff = f.other_time ? `${f.date}T${f.other_time}` : addMinutes(f.date, f.estimated || f.scheduled, -ap.flight_min);
+    const out = addMinutes(land.slice(0, 10), T(land), BAGGAGE_MIN);              // 領完行李走出機場
+    const atPier = addMinutes(out.slice(0, 10), T(out), taxi.worst);              // 計程車到碼頭
+    const need = addMinutes(atPier.slice(0, 10), T(atPier), PIER_MIN);            // 最早能搭幾點的船
+    const ship = f.status === "cancelled" ? null : route.outbound.find((s) => `${day}T${s.time}` >= need);
+    const sail = ship ? `${day}T${ship.time}` : null;
+    const arrive = sail ? addMinutes(day, ship.time, route.crossing_min) : null;
+    return { f, takeoff, land, out, atPier, ship, sail, arrive, wait: sail ? minsBetween(atPier, sail) : null };
+  });
+}
+
+// 回程：每班「對岸 → 金門」船班，算出到機場的時間和趕得上的第一班飛機
+function backOptions(day, route) {
+  const ap = lastAlt.airports[ferry.backTo];
+  const taxi = pierTaxi(route);
+  const flights = flightsOn(day, "departures");
+  if (!flights || flights.error) return flights;
+  const mine = flights.filter((f) => f.airport === ferry.backTo && f.status !== "cancelled");
+  return route.inbound.map((s) => {
+    const sail = `${day}T${s.time}`;
+    const reach = addMinutes(day, s.time, route.crossing_min);                     // 船到水頭
+    const cleared = addMinutes(reach.slice(0, 10), T(reach), CLEAR_MIN);            // 入境、領完行李
+    const atAirport = addMinutes(cleared.slice(0, 10), T(cleared), taxi.worst);     // 計程車到機場
+    const need = addMinutes(atAirport.slice(0, 10), T(atAirport), CHECKIN_MIN);     // 最早能搭幾點的飛機
+    const f = mine.find((x) => `${x.date}T${x.estimated || x.scheduled}` >= need);
+    const takeoff = f ? `${f.date}T${f.estimated || f.scheduled}` : null;
+    const land = !f ? null : f.other_time && !f.estimated ? `${f.date}T${f.other_time}` : addMinutes(f.date, f.estimated || f.scheduled, ap.flight_min);
+    return { s, sail, reach, cleared, atAirport, f, takeoff, land, wait: f ? minsBetween(atAirport, takeoff) : null };
+  });
+}
+
+// 下拉選單：今天起 60 天（只列未來，不會出現往年）
+function dayOptions(from, n, value, extra = "") {
+  let h = extra;
+  for (let i = 0; i < n; i++) {
+    const d = addDays(from, i);
+    const tag = d === state.now.slice(0, 10) ? "今天 " : d === addDays(state.now.slice(0, 10), 1) ? "明天 " : "";
+    h += `<option value="${d}" ${d === value ? "selected" : ""}>${tag}${d.slice(0, 4)}/${dayLabel(d)}</option>`;
+  }
+  return h;
+}
+// 出發地／回程目的地的選項：金門本地＋臺灣各機場
+const apOptions = (value, local) => `<option value="${LOCAL}" ${value === LOCAL ? "selected" : ""}>${local}</option>` +
+  FERRY_AIRPORTS.map((c) => `<option value="${c}" ${c === value ? "selected" : ""}>${esc(lastAlt.airports[c].name)}</option>`).join("");
+const portShort = (routeId) => (routeId === "KMXM" ? "廈門" : "泉州");
+
+function renderFerry() {
+  if (!lastAlt) { $("ferryView").innerHTML = `<p class="muted">載入中…</p>`; return; }
+  const today = state.now.slice(0, 10);
+  const F = ferry;
+  if (F.date < today) F.date = today;
+  if (F.back && F.back < F.date) F.back = F.date;
+  const routeOpts = lastAlt.ships.map((s) =>
+    `<option value="${s.route_id}" ${s.route_id === F.route ? "selected" : ""}>${s.route_id === "KMXM" ? "廈門（五通碼頭）" : "泉州（石井碼頭）"}</option>`).join("");
+  let h = `<button class="back" id="ferryBack">← 回金門總覽</button>
+    <h2>🚢 小三通規劃</h2>
+    <div class="muted">從臺灣飛金門、或人在金門直接出發，搭小三通到對岸；也可以排回程。需要台胞證（臺灣居民來往大陸通行證）。</div>
+    <div class="ferry-form">
+      <label>從哪裡出發</label><select data-ferry="from">${apOptions(F.from, "金門（本地出發）")}</select>
+      <label>去程日期</label><select data-ferry="date">${dayOptions(today, 60, F.date)}</select>
+      <label>坐船到</label><select data-ferry="route">${routeOpts}</select>
+      <label>回程日期</label><select data-ferry="back">${dayOptions(F.date, 30, F.back, `<option value="">不排回程</option>`)}</select>
+      ${F.back ? `<label>回程到哪</label><select data-ferry="backTo">${apOptions(F.backTo, "金門（不搭飛機）")}</select>` : ""}
+    </div>`;
+  h += ferryGoHtml();
+  if (F.back) h += ferryBackHtml();
+  h += `<button class="save-btn" data-save="ferry">📌 把這組去程${F.back ? "、回程" : ""}存成紀錄</button>`;
+  h += `<p class="muted">怎麼算的：飛機降落後領行李 ${BAGGAGE_MIN} 分、計程車到碼頭（含叫車 ${CALL_MIN} 分）、<b>開船前 ${PIER_MIN} 分到碼頭</b>；
+    回程下船後入境領行李 ${CLEAR_MIN} 分、計程車到機場、起飛前 ${CHECKIN_MIN} 分到機場。碼頭與入境的時間是本網站自訂的建議值（官方沒有明定），連假人多請再提早。
+    船班來自航港局每月公告，航程來自交通部 TDX；未來日期的航班是定期班表，不含加班機。</p>`;
+  $("ferryView").innerHTML = h;
+  $("ferryBack").addEventListener("click", () => closeFerry());
+  drawFerry();
+}
+
+// 去程區塊
+function ferryGoHtml() {
+  const F = ferry, day = F.date;
+  const ap = lastAlt.airports[F.from], local = F.from === LOCAL;
+  const sh = shipsOn(day, F.route);
+  let h = `<div class="ferry-sec"><h3>① 去程　${local ? "金門" : `${esc(ap.name.replace("機場", ""))} ✈️ 金門`} ⛴️ ${portShort(F.route)}（${esc(dayLabel(day))}）</h3>`;
+  if (!sh) return h + `<p class="muted">載入船班中…</p></div>`;
+  if (sh.error) return h + `<p class="alert">${esc(sh.error)}</p>${pdfLink(sh.route)}</div>`;
+  const route = sh.route;
+  h += shipLine(route, route.outbound, "金門開船");
+  if (local) return h + localGoHtml(day, route) + `</div>`;
+  const opts = goOptions(day, route);
+  if (!opts) return h + `<p class="muted">載入航班中…</p></div>`;
+  if (opts.error) return h + `<p class="alert">${esc(opts.error)}</p></div>`;
+  if (!opts.length) return h + `<p class="alert">這天沒有${esc(ap.name)}飛金門的航班。</p></div>`;
+  // 推薦：最早到對岸的；同一班船的話，選最晚起飛的（少等一點）
+  const ok = opts.filter((o) => o.ship);
+  const best = ok.slice().sort((a, b) => a.arrive.localeCompare(b.arrive) || b.land.localeCompare(a.land))[0];
+  if (F.goPick == null || !opts[F.goPick]) F.goPick = best ? opts.indexOf(best) : 0;
+  h += `<div class="muted">選一班飛機，看接得上哪班船（${ok.length}／${opts.length} 班接得上）：</div>`;
+  const goCard = (o, i) => `<div class="opt ${i === F.goPick ? "on" : ""} ${o.ship ? "" : "miss"}" data-fgo="${i}">
+      <b>${esc(o.f.flight)}　${o.f.other_time ? "" : "約 "}${T(o.takeoff)} 起飛 → ${T(o.land)} 到金門</b>${o === best ? `　<span class="best">⭐ 最快到${F.route === "KMXM" ? "廈門" : "泉州"}</span>` : ""}
+      <div class="muted">${o.f.status === "cancelled" ? "這班已取消"
+        : o.ship ? `約 ${T(o.atPier)} 到碼頭 → 搭 <b>${o.ship.time} ${esc(o.ship.ship)}</b>（到碼頭後 ${o.wait} 分開船）→ ${T(o.arrive)} 到對岸`
+        : `約 ${T(o.atPier)} 才到碼頭，趕不上當天最後一班船（${route.outbound.length ? route.outbound[route.outbound.length - 1].time : "—"}）`}</div></div>`;
+  h += foldMissed(opts, (o) => o.ship, goCard, "班飛機接不上船（太晚到或已取消）");
+  const o = opts[F.goPick];
+  if (o && o.ship) h += goSteps(o, route);
+  return h + `</div>`;
+}
+
+function goSteps(o, route) {
+  const ap = lastAlt.airports[ferry.from], taxi = pierTaxi(route);
+  return `<ul class="steps">
+    <li><span class="ic">✈️</span>${o.f.other_time ? "" : "約 "}${T(o.takeoff)} 從${esc(ap.name)}起飛（${esc(o.f.flight)}${o.f.status === "planned" ? "，表定" : ""}）</li>
+    <li><span class="ic">🛬</span>${T(o.land)} 降落金門尚義機場，領行李約 ${BAGGAGE_MIN} 分</li>
+    <li class="ride" style="border-left-color:#d4a017"><span class="ic">🚕</span>${T(o.out)} 搭計程車到${esc(route.pier.name)}（約 ${range(taxi.mins)} 分、${range(taxi.fare)} 元）
+      <button class="plan-btn act" data-fbus="go">🚌 改看公車怎麼走</button></li>
+    <li><span class="ic">🎫</span>${T(o.atPier)} 前後到碼頭，開船前 ${PIER_MIN} 分前完成報到、劃位、出境（最晚 ${T(addMinutes(o.sail.slice(0, 10), T(o.sail), -PIER_MIN))}）</li>
+    <li class="ride" style="border-left-color:#0d9488"><span class="ic">⛴️</span><b>${o.ship.time} ${esc(o.ship.ship)}</b> 開船（${esc(route.pier.name)} → ${esc(route.port.name)}，航程約 ${route.crossing_min} 分）</li>
+    <li><span class="ic">📍</span>約 ${T(o.arrive)} 抵達${esc(route.port.name)}。${esc(route.then || "")}</li></ul>`;
+}
+
+// 回程區塊
+function ferryBackHtml() {
+  const F = ferry, day = F.back;
+  const ap = lastAlt.airports[F.backTo], local = F.backTo === LOCAL;
+  const sh = shipsOn(day, F.route);
+  let h = `<div class="ferry-sec"><h3>② 回程　${portShort(F.route)} ⛴️ 金門${local ? "" : ` ✈️ ${esc(ap.name.replace("機場", ""))}`}（${esc(dayLabel(day))}）</h3>`;
+  if (!sh) return h + `<p class="muted">載入船班中…</p></div>`;
+  if (sh.error) return h + `<p class="alert">${esc(sh.error)}</p>${pdfLink(sh.route)}</div>`;
+  const route = sh.route;
+  if (local) return h + localBackHtml(day, route) + `</div>`;
+  const opts = backOptions(day, route);
+  if (!opts) return h + `<p class="muted">載入航班中…</p></div>`;
+  if (opts.error) return h + `<p class="alert">${esc(opts.error)}</p></div>`;
+  if (!opts.length) return h + `<p class="alert">這天沒有回金門的船班。</p></div>`;
+  const ok = opts.filter((o) => o.f);
+  // 推薦：最早回到臺灣的；同一班飛機的話，選最晚開的船（在對岸多待一點）
+  const best = ok.slice().sort((a, b) => a.land.localeCompare(b.land) || b.sail.localeCompare(a.sail))[0];
+  if (F.backPick == null || !opts[F.backPick]) F.backPick = best ? opts.indexOf(best) : 0;
+  h += `<div class="muted">選一班回金門的船（${esc(route.port.name)}開船時間），看接得上哪班飛機（${ok.length}／${opts.length} 班接得上）：</div>`;
+  const backCard = (o, i) => `<div class="opt ${i === F.backPick ? "on" : ""} ${o.f ? "" : "miss"}" data-fback="${i}">
+      <b>${o.s.time} ${esc(o.s.ship)} 開船 → ${T(o.reach)} 到金門</b>${o === best ? `　<span class="best">⭐ 最快回到臺灣</span>` : ""}
+      <div class="muted">${o.f ? `約 ${T(o.atAirport)} 到機場 → 搭 <b>${esc(o.f.flight)} ${T(o.takeoff)}</b>（到機場後 ${o.wait} 分起飛）→ ${o.f.other_time ? "" : "約 "}${T(o.land)} 到${esc(ap.name.replace("機場", ""))}`
+        : `約 ${T(o.atAirport)} 到機場，當天已經沒有飛${esc(ap.name.replace("機場", ""))}的班機`}</div></div>`;
+  h += foldMissed(opts, (o) => o.f, backCard, "班船回來後接不上飛機");
+  const o = opts[F.backPick];
+  if (o && o.f) h += backSteps(o, route);
+  return h + `</div>`;
+}
+
+function backSteps(o, route) {
+  const ap = lastAlt.airports[ferry.backTo], taxi = pierTaxi(route);
+  return `<ul class="steps">
+    <li class="ride" style="border-left-color:#0d9488"><span class="ic">⛴️</span><b>${o.s.time} ${esc(o.s.ship)}</b> 從${esc(route.port.name)}開船（航程約 ${route.crossing_min} 分）</li>
+    <li><span class="ic">🛂</span>${T(o.reach)} 抵達${esc(route.pier.name)}，入境、領行李約 ${CLEAR_MIN} 分</li>
+    <li class="ride" style="border-left-color:#d4a017"><span class="ic">🚕</span>${T(o.cleared)} 搭計程車到金門尚義機場（約 ${range(taxi.mins)} 分、${range(taxi.fare)} 元）
+      <button class="plan-btn act" data-fbus="back">🚌 改看公車怎麼走</button></li>
+    <li><span class="ic">🎫</span>${T(o.atAirport)} 前後到機場，起飛前 ${CHECKIN_MIN} 分前報到</li>
+    <li><span class="ic">✈️</span><b>${T(o.takeoff)} ${esc(o.f.flight)}</b> 起飛${o.f.status === "planned" ? "（表定）" : ""}</li>
+    <li><span class="ic">📍</span>${o.f.other_time ? "" : "約 "}${T(o.land)} 抵達${esc(ap.name)}</li></ul>`;
+}
+
+// ---------- 人在金門：直接去碼頭搭船、回來後在金門下船 ----------
+// 去程：當天每班船，算出最晚幾點要到碼頭；今天已經來不及報到的船收起來
+function localGoOptions(day, route) {
+  const now = twNow();
+  return route.outbound.map((s) => {
+    const sail = `${day}T${s.time}`;
+    const atPier = addMinutes(day, s.time, -PIER_MIN);   // 最晚到碼頭（開船前 60 分）
+    return { s, sail, atPier, arrive: addMinutes(day, s.time, route.crossing_min), late: atPier < now };
+  });
+}
+
+function localGoHtml(day, route) {
+  const F = ferry, opts = localGoOptions(day, route);
+  if (!opts.length) return `<p class="alert">這天沒有從金門開出的船班。</p>`;
+  if (F.goPick == null || !opts[F.goPick] || (opts[F.goPick].late && opts.some((o) => !o.late))) {
+    F.goPick = Math.max(0, opts.findIndex((o) => !o.late));  // 預設：還來得及的第一班
+  }
+  const card = (o, i) => `<div class="opt ${i === F.goPick ? "on" : ""} ${o.late ? "miss" : ""}" data-fgo="${i}">
+      <b>${o.s.time} ${esc(o.s.ship)} 開船 → ${T(o.arrive)} 到${portShort(F.route)}</b>
+      <div class="muted">${o.late ? "已經來不及報到" : `最晚 ${T(o.atPier)} 到${esc(route.pier.name)}`}</div></div>`;
+  let h = `<div class="muted">選一班船（${opts.filter((o) => !o.late).length}／${opts.length} 班來得及）：</div>`;
+  h += foldMissed(opts, (o) => !o.late, card, "班今天已經來不及報到");
+  const o = opts[F.goPick];
+  if (o && !o.late) {
+    h += `<ul class="steps">
+      <li><span class="ic">🎫</span>最晚 <b>${T(o.atPier)}</b> 到${esc(route.pier.name)}，開船前 ${PIER_MIN} 分前完成報到、劃位、出境
+        <button class="plan-btn act" data-ftrip="go">🚌 怎麼去碼頭</button></li>
+      <li class="ride" style="border-left-color:#0d9488"><span class="ic">⛴️</span><b>${o.s.time} ${esc(o.s.ship)}</b> 開船（${esc(route.pier.name)} → ${esc(route.port.name)}，航程約 ${route.crossing_min} 分）</li>
+      <li><span class="ic">📍</span>約 ${T(o.arrive)} 抵達${esc(route.port.name)}。${esc(route.then || "")}</li></ul>`;
+  }
+  return h;
+}
+
+// 回程：當天每班回金門的船，算出幾點下船、通關完
+function localBackOptions(day, route) {
+  return route.inbound.map((s) => {
+    const reach = addMinutes(day, s.time, route.crossing_min);
+    return { s, sail: `${day}T${s.time}`, reach, cleared: addMinutes(reach.slice(0, 10), T(reach), CLEAR_MIN) };
+  });
+}
+
+function localBackHtml(day, route) {
+  const F = ferry, opts = localBackOptions(day, route);
+  if (!opts.length) return `<p class="alert">這天沒有回金門的船班。</p>`;
+  if (F.backPick == null || !opts[F.backPick]) F.backPick = 0;
+  let h = `<div class="muted">選一班回金門的船（${esc(route.port.name)}開船時間）：</div>`;
+  h += opts.map((o, i) => `<div class="opt ${i === F.backPick ? "on" : ""}" data-fback="${i}">
+      <b>${o.s.time} ${esc(o.s.ship)} 開船 → ${T(o.reach)} 到金門</b>
+      <div class="muted">入境、領完行李約 ${T(o.cleared)}</div></div>`).join("");
+  const o = opts[F.backPick];
+  h += `<ul class="steps">
+    <li class="ride" style="border-left-color:#0d9488"><span class="ic">⛴️</span><b>${o.s.time} ${esc(o.s.ship)}</b> 從${esc(route.port.name)}開船（航程約 ${route.crossing_min} 分）</li>
+    <li><span class="ic">🛂</span>${T(o.reach)} 抵達${esc(route.pier.name)}，入境、領行李約 ${CLEAR_MIN} 分</li>
+    <li><span class="ic">📍</span>約 ${T(o.cleared)} 走出碼頭
+      <button class="plan-btn act" data-ftrip="back">🚌 回金門後怎麼走</button></li></ul>`;
+  return h;
+}
+
+// 從小三通頁跳到「🚌 島上交通」：去程＝終點設成碼頭、最晚到碼頭的時間；回程＝起點設成碼頭、通關完的時間
+function ferryToTrip(which) {
+  const s = lastAlt.ships.find((x) => x.route_id === ferry.route);
+  const pier = { name: s.pier.name, lat: s.pier.lat, lng: s.pier.lng };
+  const day = which === "go" ? ferry.date : ferry.back;
+  const route = shipsOn(day, ferry.route).route;
+  if (which === "go") {
+    const o = localGoOptions(day, route)[ferry.goPick];
+    Object.assign(trip, { to: pier, mode: "arrive", day, time: T(o.atPier), next: "from" });
+    if (trip.from && trip.from.name === pier.name) trip.from = null;
+  } else {
+    const o = localBackOptions(day, route)[ferry.backPick];
+    Object.assign(trip, { from: pier, mode: "depart", day: o.cleared.slice(0, 10), time: T(o.cleared), next: "to" });
+    if (trip.to && trip.to.name === pier.name) trip.to = null;
+  }
+  goMenu("island");
+  planTrip();
+}
+
+// 選項列表：接得上的直接列出，接不上的收進可展開的一行（索引不變，點了一樣能選）
+function foldMissed(opts, ok, card, word) {
+  const shown = opts.map((o, i) => (ok(o) ? card(o, i) : "")).join("");
+  const missed = opts.map((o, i) => (ok(o) ? "" : card(o, i))).join("");
+  const n = opts.filter((o) => !ok(o)).length;
+  return shown + (n ? `<details class="muted"><summary>還有 ${n} ${word}</summary>${missed}</details>` : "");
+}
+
+// 一整天的船班時刻（小標籤）＋票價
+function shipLine(route, list, word) {
+  return `<div class="muted">${esc(word)} ${list.length} 班：${list.map((s) => `<span class="eta" title="${esc(s.ship)}">${s.time}</span>`).join("")}</div>
+    <div class="muted">票價：${esc(route.price || "請洽船公司")}${pdfLink(route)}</div>`;
+}
+const pdfLink = (route) => (route && route.pdf ? `　<a href="${esc(route.pdf)}" target="_blank" rel="noopener">航港局船班表 PDF ↗</a>` : "");
+
+// 地圖：臺灣機場 ✈️ 金門機場 🚕 水頭碼頭 ⛴️ 對岸碼頭
+function drawFerry() {
+  if (!map || !ferryOn || plan) return;
+  const layer = mapLayers.ferry;
+  layer.clearLayers();
+  if (map.hasLayer(mapLayers.flights)) map.removeLayer(mapLayers.flights);  // 航線標籤會疊在一起，先藏起來
+  const s = lastAlt.ships.find((x) => x.route_id === ferry.route);
+  const knh = lastAlt.airports.KNH;
+  const tw = ferry.from === LOCAL ? null : lastAlt.airports[ferry.from];   // 金門本地出發就沒有去程飛機
+  const back = ferry.back && ferry.backTo !== LOCAL ? lastAlt.airports[ferry.backTo] : null;
+  const fly = tw || back;  // 有沒有哪一段要搭飛機（有才畫金門機場和機場—碼頭那段）
+  const pts = [[s.pier.lat, s.pier.lng], [s.port.lat, s.port.lng]];
+  const dot = (p, color, label, dir = "top") => L.circleMarker(p, { radius: 8, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 })
+    .bindTooltip(label, { permanent: true, direction: dir, offset: [0, -8], className: "ap-label" }).addTo(layer);
+  if (tw) {
+    L.polyline([[tw.lat, tw.lng], [knh.lat, knh.lng]], { color: "#2563eb", weight: 3, dashArray: "8 6" }).bindTooltip("✈️ 飛機").addTo(layer);
+    dot([tw.lat, tw.lng], "#12324f", `✈️ ${tw.name}`);
+    pts.push([tw.lat, tw.lng]);
+  }
+  if (back && ferry.backTo !== ferry.from) {
+    L.polyline([[knh.lat, knh.lng], [back.lat, back.lng]], { color: "#7c3aed", weight: 3, dashArray: "8 6" }).bindTooltip("✈️ 回程飛機").addTo(layer);
+    dot([back.lat, back.lng], "#7c3aed", `✈️ 回程：${back.name}`);
+    pts.push([back.lat, back.lng]);
+  }
+  if (fly) {
+    L.polyline([[knh.lat, knh.lng], [s.pier.lat, s.pier.lng]], { color: "#d4a017", weight: 4 }).bindTooltip("🚕 計程車／公車").addTo(layer);
+    dot([knh.lat, knh.lng], "#12324f", "✈️ 金門尚義機場", "right");
+    pts.push([knh.lat, knh.lng]);
+  }
+  L.polyline([pts[0], pts[1]], { color: "#0d9488", weight: 4, dashArray: "4 6" }).bindTooltip("⛴️ 小三通").addTo(layer);
+  dot(pts[0], "#0d9488", `⛴️ ${s.pier.name}`, "bottom");
+  dot(pts[1], "#d63131", `📍 ${s.port.name}`, "left");
+  // 方案沒變就不重新移動地圖（每 2 分鐘自動更新時不會跳來跳去）
+  const key = [ferry.from, ferry.route, ferry.back && ferry.backTo].join("|");
+  if (key !== ferryFitKey) {
+    ferryFitKey = key;
+    fitMap(pts, { left: 100, right: 100, maxZoom: 11 });  // 標籤寫在圓點左右，多留一點空間
+  }
+}
+
+// 從小三通頁改看公車：用原本的路線規劃（降落後去碼頭、或從碼頭去機場）
+function ferryBus(which) {
+  if (map) mapLayers.ferry.clearLayers();  // 看公車路線時先拿掉小三通的線，回來再畫
+  const s = lastAlt.ships.find((x) => x.route_id === ferry.route);
+  const pier = { name: s.pier.name, lat: s.pier.lat, lng: s.pier.lng };
+  if (which === "go") {
+    const o = goOptions(ferry.date, s && shipsOn(ferry.date, ferry.route).route)[ferry.goPick];
+    startPlan("from", "arrivals", o.f.flight, o.f.date);
+  } else {
+    const o = backOptions(ferry.back, shipsOn(ferry.back, ferry.route).route)[ferry.backPick];
+    startPlan("to", "departures", o.f.flight, o.f.date);
+  }
+  if (plan) setSpot(pier);
 }
 
 // ---------- 替代方案（小三通、公車） ----------
-function renderAlt() {
-  const alt = lastAlt;
-  let h = `<b>🚢 小三通（需台胞證）</b>`;
-  const nowHM = new Date().toTimeString().slice(0, 5);
-  for (const s of alt.ships) {
-    const next = s.departures.find((d) => d.time >= nowHM);
-    const times = s.departures.map((d) => {
-      const cls = d.time < nowHM ? "eta gone" : d === next ? "eta next" : "eta";
-      return `<span class="${cls}" title="${esc(d.ship)}">${esc(d.time)} <small>${esc(d.ship)}</small></span>`;
-    }).join("");
-    const src = s.pdf ? `<a href="${esc(s.pdf)}" target="_blank" rel="noopener">航港局船班表 PDF</a>`
-      : `<a href="${esc(s.official)}" target="_blank" rel="noopener">航港局公告</a>`;
-    h += `<div class="item"><b>${esc(s.name)}</b>
-      <div class="muted">${esc(s.from)} 出發。${esc(s.then)}</div>
-      ${s.tdx_price ? `<div class="muted">票價：${esc(s.tdx_price)}</div>` : ""}
-      <div>${s.departures.length
-        ? `今日班次${next ? `（下一班 <b>${esc(next.time)}</b>）` : "（今天已無班次）"}：<br>${times}`
-        : `<span class="muted">${s.schedule_loaded ? "今天沒有班次" : "尚未取得本月船班表"}，請見${src}</span>`}</div>
-      ${s.phones.length ? `<details class="muted"><summary>金門訂位電話</summary>${s.phones.map((p) =>
-        `${esc(p.company)}：<a href="tel:${esc(p.phone.split(/[、~]/)[0])}">${esc(p.phone)}</a>`).join("<br>")}</details>` : ""}
-      ${s.departures.length ? `<div class="muted">來源：${src}</div>` : ""}</div>`;
+// ---------- 📌 我的紀錄：存在這個瀏覽器的 localStorage，不會傳到伺服器 ----------
+// 每筆：{ id, type: ferry|trip|plan, title, day（行程日期）, saved（存的時間）, html（當時的時間表）, map（當時地圖上的線和點）, redo（重新規劃用的設定） }
+let records = JSON.parse(localStorage.getItem("records") || "[]");
+let recOn = false;      // 是否在「📌 我的紀錄」頁
+let recPick = null;     // 正在看哪一筆（null＝列表）
+let recHidden = [];     // 打開紀錄頁時暫時拿掉的地圖圖層，關掉後放回去
+const REC_TYPE = { ferry: "🚢 小三通", trip: "🚌 島上交通", plan: "✈️ 航班路線" };
+
+const saveRecords = () => localStorage.setItem("records", JSON.stringify(records));
+
+// 複製畫面上的一塊內容存起來：拿掉按鈕、即時動態（存下來就過時了）和 data-* 屬性（免得在紀錄頁被點到）
+function cleanCopy(el) {
+  if (!el) return "";
+  const c = el.cloneNode(true);
+  c.querySelectorAll("button, .rt").forEach((x) => x.remove());
+  for (const x of [c, ...c.querySelectorAll("*")]) {
+    for (const a of [...x.attributes]) if (a.name.startsWith("data-") || a.name === "id") x.removeAttribute(a.name);
   }
-  h += `<b style="display:block;margin-top:10px">🚌 公車即時到站</b>`;
-  for (const b of alt.buses) {
-    h += `<div class="item"><b>${esc(b.title)}</b> <span class="muted">${esc(b.purpose)}</span><div>${etaHtml(b)}</div></div>`;
-  }
-  if (alt.errors && Object.keys(alt.errors).length) h += `<p class="muted">部分資料暫時無法取得：${esc(Object.values(alt.errors).join("；"))}</p>`;
-  $("alt").innerHTML = h;
+  return c.outerHTML;
 }
 
-// 一組公車（某站上車、某幾條路線）的到站資訊，列表和地圖共用
-function etaHtml(b) {
-  return b.eta.length ? b.eta.map((e) =>
-    `<span class="eta">${esc(e.route)}：${e.minutes != null ? (e.minutes <= 1 ? "<b>即將進站</b>" : `<b>${e.minutes}</b> 分`) : esc(e.status) + (e.next_bus ? " " + esc(e.next_bus) : "")}</span>`).join("")
-    : `<span class="muted">目前沒有到站資訊</span>`;
+// 把地圖圖層上的線和點記成純資料（座標、顏色、標籤），之後可以原樣畫回來
+function snapshotLayer(layer) {
+  const out = [];
+  const opts = (o) => ({ radius: o.radius, color: o.color, weight: o.weight, fillColor: o.fillColor,
+                         fillOpacity: o.fillOpacity, dashArray: o.dashArray, opacity: o.opacity });
+  layer.eachLayer((l) => {
+    const tip = l.getTooltip && l.getTooltip();
+    const t = tip ? { text: tip.getContent(), permanent: tip.options.permanent, direction: tip.options.direction,
+                      offset: tip.options.offset, className: tip.options.className, sticky: tip.options.sticky } : null;
+    if (l instanceof L.CircleMarker) out.push({ kind: "dot", at: [l.getLatLng().lat, l.getLatLng().lng], o: opts(l.options), t });
+    else if (l instanceof L.Polyline) out.push({ kind: "line", pts: l.getLatLngs().map((x) => [x.lat, x.lng]), o: opts(l.options), t });
+  });
+  return out;
+}
+
+function drawSnapshot(list) {
+  const layer = mapLayers.record, pts = [];
+  layer.clearLayers();
+  for (const it of list || []) {
+    const shape = it.kind === "dot" ? L.circleMarker(it.at, it.o) : L.polyline(it.pts, it.o);
+    if (it.t) shape.bindTooltip(it.t.text, { permanent: it.t.permanent, direction: it.t.direction, offset: it.t.offset,
+                                             className: it.t.className, sticky: it.t.sticky });
+    shape.addTo(layer);
+    if (it.kind === "dot") pts.push(it.at); else pts.push(...it.pts);
+  }
+  if (pts.length) fitMap(pts, { left: 100, right: 100, maxZoom: 15 });
+}
+
+// 「📌 存成紀錄」：把目前這頁選好的方案存起來
+function saveRecord(type) {
+  let rec;
+  if (type === "ferry") {
+    const F = ferry;
+    // 每個區塊（去程、回程）存：標題、選到的方案、逐步時間表
+    const parts = [...document.querySelectorAll("#ferryView .ferry-sec")].map((sec) => {
+      const opt = sec.querySelector(".opt.on"), steps = sec.querySelector("ul.steps");
+      return opt && steps ? `<h3>${esc(sec.querySelector("h3").textContent)}</h3>${cleanCopy(opt)}${cleanCopy(steps)}` : "";
+    });
+    if (!parts[0]) return notify("還不能存", "去程還沒有選好接得上的方案");
+    if (F.back && !parts[1]) return notify("還不能存", "回程還沒有選好接得上的方案");
+    const from = F.from === LOCAL ? "金門" : lastAlt.airports[F.from].name.replace("機場", "");
+    rec = { type, title: `${from} → ${portShort(F.route)}　${dayLabel(F.date)} 去${F.back ? `、${dayLabel(F.back)} 回` : ""}`,
+            day: F.back || F.date, html: parts.join(""), map: snapshotLayer(mapLayers.ferry), redo: { ...F } };
+  } else if (type === "trip") {
+    const t = trip, r = t.result && t.result.routes[t.pick], v = $("islandView");
+    if (!r) return notify("還不能存", "還沒有規劃出走法");
+    const taxi = v.querySelector(".taxi");
+    rec = { type, title: `${t.from.name} → ${t.to.name}　${dayLabel(r.date)} ${r.start} 出發`, day: r.date,
+            html: cleanCopy(v.querySelector(".opt.on")) + cleanCopy(v.querySelector("ul.steps")) + (taxi ? `<h3>🚕 搭計程車</h3>${cleanCopy(taxi)}` : ""),
+            map: snapshotLayer(mapLayers.trip),
+            redo: { from: t.from, to: t.to, mode: t.mode, time: t.time, day: t.time ? tripWhen().slice(0, 10) : "" } };
+  } else {
+    const p = plan, r = p && p.result && p.result.routes[p.pick], v = $("planView");
+    if (!r) return notify("還不能存", "還沒有規劃出走法");
+    const taxi = v.querySelector(".taxi");
+    rec = { type, title: `${v.querySelector("h2").textContent.replace(/^\S+\s/, "")}：${p.spot.name}`, day: p.arriveAt.slice(0, 10),
+            html: cleanCopy(v.querySelector("h2 + .muted")) + cleanCopy(v.querySelector(".opt.on")) + cleanCopy(v.querySelector("ul.steps")) +
+                  (taxi ? `<h3>🚕 搭計程車</h3>${cleanCopy(taxi)}` : ""),
+            map: snapshotLayer(mapLayers.plan),
+            redo: { dir: p.dir, k: p.k, no: p.flight.flight, date: p.flight.date, spot: p.spot } };
+  }
+  records.unshift({ id: Date.now(), saved: twNow(), ...rec });
+  saveRecords();
+  notify("📌 已存成紀錄", "按側欄上方的 📌 隨時查看");
+}
+
+// 打開／關掉紀錄頁：打開時先把其他功能的路線藏起來，關掉時放回去
+function openRecords() {
+  if (recOn) return closeRecords();
+  recOn = true;
+  recPick = null;
+  if (map) {
+    recHidden = ["flights", "plan", "ferry", "trip"].filter((k) => map.hasLayer(mapLayers[k]));
+    recHidden.forEach((k) => map.removeLayer(mapLayers[k]));
+  }
+  renderPanel();
+  $("panel").scrollTop = 0;
+  showSidebar();
+}
+
+function closeRecords(render = true) {
+  recOn = false;
+  recPick = null;
+  if (map) {
+    mapLayers.record.clearLayers();
+    recHidden.forEach((k) => mapLayers[k].addTo(map));
+  }
+  recHidden = [];
+  if (!render) return;
+  // 回到原本那頁，地圖也框回原本的路線
+  ferryFitKey = "";
+  tripFitKey = "";
+  renderPanel();
+  if (plan) drawPlan();
+  else if (!ferryOn && !tripOn()) setMapView(mapView);
+}
+
+function renderRecords() {
+  const today = twNow().slice(0, 10);
+  const rec = records.find((r) => r.id === recPick);
+  let h;
+  if (!rec) {
+    h = `<button class="back" data-recclose="1">← 返回</button>
+      <h2>📌 我的紀錄</h2>
+      <div class="muted">存在這個瀏覽器裡，不會上傳；換手機、換瀏覽器或清除瀏覽資料就看不到。在小三通規劃、島上交通、降落後怎麼走／怎麼去機場按「📌 存成紀錄」就會出現在這裡。</div>`;
+    h += records.length ? records.map((r) => `<div class="opt rec-item ${r.day < today ? "past" : ""}" data-rec="${r.id}">
+        <b>${esc(r.title)}</b>
+        <div class="muted">${REC_TYPE[r.type] || ""}${r.day < today ? "　（已經過了）" : ""}　存於 ${esc(whenText(r.saved))}</div></div>`).join("")
+      : `<p class="muted" style="margin-top:14px">還沒有紀錄。</p>`;
+    mapLayers.record && mapLayers.record.clearLayers();
+  } else {
+    const past = rec.day < today;
+    h = `<button class="back" data-recback="1">← 回紀錄列表</button>
+      <h2>${REC_TYPE[rec.type] || ""}　${esc(rec.title)}</h2>
+      <div class="muted">存於 ${esc(whenText(rec.saved))}。這是當時查到的時間；之後航班、船班或公車若有異動，請以最新公告為準${past ? "（這個行程的日期已經過了）" : ""}。</div>
+      <div class="rec-actions">
+        ${past ? "" : `<button data-redo="${rec.id}">🔄 用這組設定重新查</button>`}
+        <button class="danger" data-recdel="${rec.id}">🗑 刪除</button>
+      </div>
+      <div class="rec-body">${rec.html}</div>`;
+  }
+  $("recordView").innerHTML = h;
+}
+
+// 用紀錄的設定回到原本的功能頁重新查（拿最新的航班、船班、公車資料）
+function redoRecord(rec) {
+  const r = rec.redo;
+  closeRecords(false);
+  if (rec.type === "ferry") {
+    ferry = { ...r };
+    openFerry();
+  } else if (rec.type === "trip") {
+    Object.assign(trip, { from: r.from, to: r.to, mode: r.mode, time: r.time, day: r.day, next: "to" });
+    goMenu("island");
+    planTrip();
+  } else {
+    mapView = "routes";
+    startPlan(r.dir, r.k, r.no, r.date);
+    if (plan) setSpot(r.spot);
+    else notify("查不到這班航班", "可能已經起飛或取消，請回航班總覽重新選");
+  }
 }
 
 // ---------- 互動地圖（Leaflet ＋ 國土測繪中心電子地圖） ----------
@@ -659,27 +1872,35 @@ function initMap() {
     $("map").innerHTML = `<p class="muted" style="padding:16px">地圖元件載入失敗，其他資訊不受影響。</p>`;
     return;
   }
-  // scrollWheelZoom 關掉，避免捲動網頁時不小心縮放地圖；zoomSnap 0.5 讓框選更貼合
-  map = L.map("map", { scrollWheelZoom: false, zoomSnap: 0.5 });
+  // scrollWheelZoom：滑鼠在地圖上滾動滾輪就縮放；zoomSnap 0.5 讓框選更貼合
+  // maxBoundsViscosity 1：拖到邊界（limitZoomOut 設定）就停住，不會彈出去
+  map = L.map("map", { scrollWheelZoom: true, zoomSnap: 0.5, zoomControl: false, maxBoundsViscosity: 1 });
+  L.control.zoom({ position: "bottomright", zoomInTitle: "放大", zoomOutTitle: "縮小" }).addTo(map);
   L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}", {
     maxZoom: 18,
+    bounds: MAP_AREA,  // 只抓臺灣、金門、廈門一帶的底圖，範圍外留白
     attribution: '底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>',
   }).addTo(map);
   map.setView([24.0, 120.0], 7);
+  limitZoomOut();
+  window.addEventListener("resize", limitZoomOut);
+  map.on("zoomend", () => map.setMaxBounds(panLimit(map.getZoom())));  // 放大後邊界收緊，不能拖到空白處  // 視窗大小變了，能縮到多小也跟著變
   // 航班、小三通、公車各一個圖層，哪份資料更新就只重畫那一層
-  for (const k of ["flights", "ships", "buses", "plan"]) mapLayers[k] = L.layerGroup().addTo(map);
+  for (const k of ["flights", "ships", "plan", "ferry", "trip", "record"]) mapLayers[k] = L.layerGroup().addTo(map);
 
-  // 規劃路線時，點地圖空白處＝選目的地（點到標記或線條是 SVG path，不算）
+  // 規劃路線時，點地圖空白處＝選地點（降落後＝目的地、去機場＝出發地；點到標記或線條是 SVG path，不算）
+  // 島上交通頁：點地圖空白處＝選起點或終點
   map.on("click", (e) => {
-    if (!plan || e.originalEvent.target.tagName === "path") return;
-    setDest({ name: "地圖上選的地點", lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) });
+    if (recOn || e.originalEvent.target.tagName === "path") return;  // 看紀錄時點地圖不做事
+    const pt = { name: "地圖上選的地點", lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) };
+    if (plan) setSpot(pt);
+    else if (tripOn()) setTripPoint(trip.next, pt);
   });
 
   $("mapLegend").innerHTML = `<span><i style="border-color:${LINE_COLOR.cancelled}"></i>今天有取消</span>
     <span><i style="border-color:${LINE_COLOR.delayed}"></i>今天有延誤</span>
     <span><i style="border-color:${LINE_COLOR.normal}"></i>航線正常</span>
     <span><i class="dash" style="border-color:${LINE_COLOR.ship}"></i>小三通</span>
-    <span><i class="dot" style="border-color:#2563eb"></i>公車站</span>
     <span>金門圓點顏色＝停飛燈號</span>`;
 
   map.on("popupopen", () => (popupOpen = true));
@@ -719,7 +1940,7 @@ function shortWeather(code) {
   return `${wx}${Math.round(+o.temp)}°`;
 }
 
-// 畫航點和航線；點了就在右側面板顯示那條航線
+// 畫航點和航線；點了就在側欄顯示那條航線
 function drawMapFlights() {
   if (!state || !lastAlt || mapBusy()) return;
   const layer = mapLayers.flights, aps = lastAlt.airports || {}, knh = aps.KNH;
@@ -751,12 +1972,11 @@ function drawMapFlights() {
   fitMapOnce();
 }
 
-// 畫小三通航線、碼頭和公車站（點開看下一班船、公車到站）
+// 畫小三通航線和碼頭（點開看下一班船）
 function drawMapAlt() {
   if (!lastAlt || mapBusy()) return;
-  const ships = mapLayers.ships, buses = mapLayers.buses;
+  const ships = mapLayers.ships;
   ships.clearLayers();
-  buses.clearLayers();
 
   const nowHM = new Date().toTimeString().slice(0, 5);
   const pierLines = [];
@@ -778,19 +1998,84 @@ function drawMapAlt() {
       .bindTooltip(pier.name).bindPopup(`<b>${esc(pier.name)}（小三通）</b><br>${pierLines.join("<br>")}`).addTo(ships);
   }
 
-  // 同一個站可能有好幾組路線（例如金城站去機場、去碼頭），合併成一個標記
-  const stops = new Map();
-  for (const b of lastAlt.buses) {
-    if (b.lat == null) continue;
-    if (!stops.has(b.from_stop)) stops.set(b.from_stop, { lat: b.lat, lng: b.lng, groups: [] });
-    stops.get(b.from_stop).groups.push(b);
-  }
-  for (const [name, st] of stops) {
-    const html = st.groups.map((b) => `<div style="margin-top:4px">${esc(b.title)}<br>${etaHtml(b)}</div>`).join("");
-    L.circleMarker([st.lat, st.lng], { radius: 7, color: "#2563eb", weight: 3, fillColor: "#fff", fillOpacity: 1 })
-      .bindTooltip(name).bindPopup(`<b>🚌 ${esc(name)}</b>${html}`, { maxWidth: 260 }).addTo(buses);
-  }
   fitMapOnce();
+}
+
+// ---------- 地圖只顯示臺灣、澎湖、金門、廈門／泉州一帶 ----------
+// 金門的航班只飛臺灣本島，小三通到廈門、泉州，其他地方用不到
+const MAP_AREA = window.L ? L.latLngBounds([21.7, 117.95], [25.5, 122.2]) : null;
+const LABEL_ROOM = 90;  // 航點名稱寫在圓點左右兩側，範圍左右多留這麼寬（像素）才不會被切掉
+
+// 拖曳邊界＝範圍四周再加上「在縮放等級 z 時」被側欄、霧況卡片蓋住的寬度，
+// 讓邊緣的金門也能拖到側欄旁邊看，但不會拖到一大片空白
+function panLimit(z) {
+  const p = coverPad();
+  const nw = map.project(MAP_AREA.getNorthWest(), z).subtract([p.left + LABEL_ROOM, p.top]);
+  const se = map.project(MAP_AREA.getSouthEast(), z).add([p.right + LABEL_ROOM, p.bottom]);
+  return L.latLngBounds(map.unproject(nw, z), map.unproject(se, z));
+}
+
+// 最多只能縮小到「沒被蓋住的地圖」剛好放得下整個範圍，不能縮到看見整個中國
+function limitZoomOut() {
+  if (!map) return;
+  const p = coverPad();
+  map.setMinZoom(map.getBoundsZoom(MAP_AREA, false, L.point(p.left + p.right + 2 * LABEL_ROOM, p.top + p.bottom)));
+  map.setMaxBounds(panLimit(map.getZoom()));
+}
+
+// 程式要移動地圖（框路線、置中）前先把邊界放寬到最寬，移完、縮放結束後再依目前縮放收緊
+function loosenPan() {
+  if (map && MAP_AREA) map.setMaxBounds(panLimit(map.getMinZoom()));
+}
+
+// ---------- 地圖被側欄、霧況卡片蓋住的部分 ----------
+// 算出地圖四邊各被蓋住多少像素，框選路線時把這些地方讓開
+function coverPad() {
+  const pad = { top: 16, left: 16, right: 16, bottom: 16 };
+  const sb = $("sidebar").getBoundingClientRect(), tb = $("topbar").getBoundingClientRect();
+  if (isNarrow()) {
+    pad.top += tb.bottom;                          // 手機：上面是霧況卡片
+    pad.bottom += window.innerHeight - sb.top;     // 下面是拉起來的面板
+  } else {
+    if (!document.body.classList.contains("sb-closed")) pad.left += sb.right;  // 桌機：左邊是側欄
+    pad.top += tb.bottom;
+  }
+  return pad;
+}
+
+// 把一群點框進「沒被蓋住」的地圖範圍；left/right 是額外多留的空間（放標籤用）
+function fitMap(pts, opts = {}) {
+  if (!map || !pts.length) return;
+  const p = coverPad();
+  loosenPan();
+  map.fitBounds(pts, {
+    paddingTopLeft: [p.left + (opts.left || 0), p.top],
+    paddingBottomRight: [p.right + (opts.right || 0), p.bottom],
+    maxZoom: opts.maxZoom,
+  });
+}
+
+// 把某一點移到「沒被蓋住」範圍的正中間
+function centerMap(latlng, zoom) {
+  if (!map) return;
+  const p = coverPad();
+  loosenPan();
+  map.setView(latlng, zoom, { animate: false });
+  map.panBy([-(p.left - p.right) / 2, -(p.top - p.bottom) / 2], { animate: false });
+}
+
+// 側欄收起來時打開（手機上是把面板拉回一般高度）
+function showSidebar() {
+  document.body.classList.remove("sb-closed", "sheet-min");
+  syncSidebarBtn();
+}
+
+// 收合按鈕的圖示：桌機 ◀（往左收）、手機 ▾／▴（往下收、拉上來）
+function syncSidebarBtn() {
+  const min = document.body.classList.contains("sheet-min");
+  $("sbClose").textContent = isNarrow() ? (min ? "▴" : "▾") : "◀";
+  $("sbClose").title = isNarrow() ? (min ? "拉起面板" : "收到最小") : "收起側欄";
+  setTimeout(limitZoomOut, 300);  // 側欄滑動完，重新算地圖能縮到多小
 }
 
 // 兩種視角：航線全覽（所有今天有航班的航點）／金門島上（機場、碼頭、公車站）
@@ -801,14 +2086,13 @@ function setMapView(view) {
   if (aps.KNH) pts.push([aps.KNH.lat, aps.KNH.lng]);
   for (const s of lastAlt.ships) if (s.pier) pts.push([s.pier.lat, s.pier.lng]);
   if (view === "island") {
-    for (const b of lastAlt.buses) if (b.lat != null) pts.push([b.lat, b.lng]);
+    for (const pl of (aps.KNH && aps.KNH.places) || []) pts.push([pl.lat, pl.lng]);
   } else {
     const codes = state ? Object.keys(routeSummary()) : Object.keys(aps);  // 還沒拿到航班就框全部航點
     for (const c of codes) if (aps[c]) pts.push([aps[c].lat, aps[c].lng]);
   }
   // 航點標籤寫在圓點右邊、金門標籤在左邊，所以左右多留一點空間
-  if (pts.length) map.fitBounds(pts, view === "routes"
-    ? { paddingTopLeft: [90, 20], paddingBottomRight: [120, 20] } : { padding: [30, 30] });
+  if (pts.length) fitMap(pts, view === "routes" ? { left: 70, right: 100 } : {});
 }
 
 // 第一次拿到航班和座標時把地圖框到目前視角，之後重新整理資料不再移動地圖
@@ -820,20 +2104,43 @@ function fitMapOnce() {
 
 // 選航點（null＝金門總覽）：更新面板、地圖上標出選到的航線
 function selectAirport(code) {
+  if (recOn) closeRecords(false);
+  if (code !== selected) flOpen = { departures: false, arrivals: false };  // 換了航點就恢復收合
+  if (ferryOn) closeFerry(false);
+  if (code) mapView = "routes";  // 航點的航班屬於「航班總覽」，選單跟著亮這一格
   selected = code;
   if (plan) { plan = null; planToken++; drawPlan(); }  // 點了航點就離開路線規劃
   map && map.closePopup();
   renderPanel();
   drawMapFlights();
   $("panel").scrollTop = 0;
-  if (isNarrow()) $("panel").scrollIntoView({ behavior: "smooth" });  // 手機上面板在地圖下面，捲過去
+  showSidebar();  // 側欄收起來的話打開，讓使用者看到內容
 }
 
 // ---------- 事件 ----------
-document.querySelectorAll("#mapTabs button[data-view]").forEach((btn) => btn.addEventListener("click", () => {
-  document.querySelectorAll("#mapTabs button[data-view]").forEach((b) => b.classList.toggle("on", b === btn));
-  setMapView(btn.dataset.view);
-}));
+// 側欄的功能選單：航班總覽／島上交通（小三通規劃另外處理）
+function goMenu(view) {
+  mapView = view;
+  selectAirport(null);  // 離開航點、路線規劃、小三通頁，回到選單的首頁
+  setMapView(view);
+}
+document.querySelectorAll("#mapTabs button[data-view]").forEach((btn) =>
+  btn.addEventListener("click", () => goMenu(btn.dataset.view)));
+// 側欄收合：桌機往左收、手機縮到最小；手機上點把手在「一般 ↔ 拉高」間切換
+$("sbClose").addEventListener("click", () => {
+  if (isNarrow()) document.body.classList.toggle("sheet-min");
+  else document.body.classList.add("sb-closed");
+  syncSidebarBtn();
+});
+$("sbOpen").addEventListener("click", showSidebar);
+$("sbGrip").addEventListener("click", () => {
+  const b = document.body.classList;
+  if (b.contains("sheet-min")) b.remove("sheet-min");
+  else b.toggle("sheet-full");
+  syncSidebarBtn();
+});
+window.addEventListener("resize", syncSidebarBtn);
+syncSidebarBtn();
 document.querySelectorAll("#homeView .tabs button[data-kind]").forEach((btn) => btn.addEventListener("click", () => {
   document.querySelectorAll("#homeView .tabs button[data-kind]").forEach((b) => b.classList.toggle("on", b === btn));
   kind = btn.dataset.kind;
@@ -841,15 +2148,90 @@ document.querySelectorAll("#homeView .tabs button[data-kind]").forEach((btn) => 
 }));
 ["search", "hidePast"].forEach((id) => $(id).addEventListener("input", renderHome));
 // 星號在金門總覽和航點面板都有，統一在面板上處理
+// 小三通頁的下拉選單
+$("panel").addEventListener("change", (e) => {
+  const tk = e.target.dataset && e.target.dataset.trip;
+  if (tk) {                              // 島上交通：出發／抵達、時間
+    trip[tk] = e.target.value;
+    if (trip.mode === "arrive" && !trip.time) return renderPanel();  // 「幾點前到」要先選時間
+    return planTrip();
+  }
+  const k = e.target.dataset && e.target.dataset.ferry;
+  if (!k || !ferry) return;
+  ferry[k] = e.target.value;
+  if (k === "from") ferry.backTo = ferry.from;           // 回程預設飛回同一個機場
+  if (k !== "back" && k !== "backTo") ferry.goPick = null; // 條件變了，重新推薦
+  ferry.backPick = null;
+  renderPanel();
+});
+$("ferryBtn").addEventListener("click", () => { if (!ferryOn || plan) openFerry(); showSidebar(); });
+$("recBtn").addEventListener("click", openRecords);
 $("panel").addEventListener("click", (e) => {
-  const t = e.target.closest("[data-plan],[data-preset],[data-opt]");
-  if (t && t.dataset.plan) {             // 某班航班的「降落後怎麼走」
-    const [k, no, date] = t.dataset.plan.split("|");
-    return startPlan(k, no, date);
+  const rc = e.target.closest("[data-save],[data-rec],[data-recback],[data-recclose],[data-redo],[data-recdel]");
+  if (rc) {                              // 📌 我的紀錄
+    const d = rc.dataset;
+    if (d.save) return saveRecord(d.save);
+    if (d.recclose) return closeRecords();
+    if (d.rec) {
+      recPick = +d.rec;
+      renderPanel();
+      $("panel").scrollTop = 0;
+      return drawSnapshot((records.find((r) => r.id === recPick) || {}).map);
+    }
+    if (d.recback) { recPick = null; return renderPanel(); }
+    const rec = records.find((r) => r.id === +(d.redo || d.recdel));
+    if (!rec) return;
+    if (d.redo) return redoRecord(rec);
+    if (!confirm(`確定要刪除「${rec.title}」這筆紀錄嗎？刪除後沒辦法復原。`)) return;
+    records = records.filter((r) => r !== rec);
+    saveRecords();
+    recPick = null;
+    return renderPanel();
   }
-  if (t && t.dataset.preset != null) {   // 常用目的地
-    return setDest(plan.ap.places[+t.dataset.preset]);
+  const go = e.target.closest("[data-goto]");
+  if (go) {
+    e.preventDefault();
+    return go.dataset.goto === "ferry" ? openFerry() : goMenu(go.dataset.goto);
   }
+  const tr = e.target.closest("[data-tpt],[data-tplace],[data-tswap],[data-tlocate],[data-tnow],[data-topt]");
+  if (tr) {                              // 島上交通
+    const d = tr.dataset;
+    if (d.tpt) { trip.next = d.tpt; return renderPanel(); }               // 接下來點地圖要改哪一個
+    if (d.tplace != null) return setTripPoint(trip.next, tripPlaces()[+d.tplace]);
+    if (d.tlocate) return tripLocate();
+    if (d.tswap) { [trip.from, trip.to] = [trip.to, trip.from]; return planTrip(); }
+    if (d.tnow) { Object.assign(trip, { time: "", day: "", mode: "depart" }); return planTrip(); }
+    trip.pick = +d.topt;                 // 換另一種走法
+    renderPanel();
+    return fetchRealtime(trip, "KinmenCounty");
+  }
+  const fg = e.target.closest("[data-fgo],[data-fback],[data-fbus],[data-ftrip]");
+  if (fg && ferry) {                     // 小三通頁：選方案、改看公車
+    if (fg.dataset.fbus) return ferryBus(fg.dataset.fbus);
+    if (fg.dataset.ftrip) return ferryToTrip(fg.dataset.ftrip);  // 人在金門：用島上交通規劃去碼頭／回家
+    if (fg.dataset.fgo != null) ferry.goPick = +fg.dataset.fgo;
+    else ferry.backPick = +fg.dataset.fback;
+    return renderPanel();
+  }
+  const day = e.target.closest("[data-day],[data-pickday]");
+  if (day) return setFlyDate(day.dataset.day || day.dataset.pickday);
+  if (e.target.closest("[data-cal]")) {      // 展開／收起日曆
+    calOpen = !calOpen;
+    const tomorrow = addDays(state.now.slice(0, 10), 1);
+    if (calOpen && !schedLast && !sched[tomorrow]) loadSchedule(tomorrow);  // 先抓一次，才知道班表公布到哪天
+    return renderPanel();
+  }
+  const month = e.target.closest("[data-calmonth]");
+  if (month) { calMonth = month.dataset.calmonth; return renderPanel(); }
+  const t = e.target.closest("[data-plan],[data-preset],[data-opt],[data-locate]");
+  if (t && t.dataset.plan) {             // 某班航班的「降落後怎麼走」或「怎麼去機場」
+    const [dir, k, no, date] = t.dataset.plan.split("|");
+    return startPlan(dir, k, no, date);
+  }
+  if (t && t.dataset.preset != null) {   // 常用地點
+    return setSpot(plan.ap.places[+t.dataset.preset]);
+  }
+  if (t && t.dataset.locate) return useMyLocation();  // 📍 目前位置
   if (t && t.dataset.opt != null) {      // 換另一種走法
     plan.pick = +t.dataset.opt;
     renderPanel();

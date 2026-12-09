@@ -37,57 +37,6 @@
       }
     }
   ],
-  "buses": [
-    {
-      "id": "nqu_city",
-      "title": "金門大學 → 金城車站",
-      "purpose": "從學校出發，到金城站轉車",
-      "from_stop": "金門大學",
-      "lat": 24.4452,
-      "lng": 118.327,
-      "routes": [
-        "5往金城",
-        "5A往金城"
-      ]
-    },
-    {
-      "id": "city_airport",
-      "title": "金城車站 → 尚義機場（民航站）",
-      "purpose": "去機場",
-      "from_stop": "金城站",
-      "lat": 24.4331,
-      "lng": 118.3201,
-      "routes": [
-        "3往山外",
-        "藍1往山外"
-      ]
-    },
-    {
-      "id": "shanwai_airport",
-      "title": "山外車站 → 尚義機場（民航站）",
-      "purpose": "從山外去機場",
-      "from_stop": "山外站",
-      "lat": 24.4423,
-      "lng": 118.4143,
-      "routes": [
-        "3往金城",
-        "藍1往金城"
-      ]
-    },
-    {
-      "id": "city_pier",
-      "title": "金城車站 → 水頭碼頭（旅服中心）",
-      "purpose": "改搭小三通",
-      "from_stop": "金城站",
-      "lat": 24.4331,
-      "lng": 118.3201,
-      "routes": [
-        "7",
-        "7A",
-        "7B"
-      ]
-    }
-  ],
   "airports": {
     "KNH": {"name": "金門尚義機場", "lat": 24.4357, "lng": 118.3684, "station": "467110", "county": "金門縣", "tdx_city": "KinmenCounty", "places": [{"name": "金門大學", "lat": 24.4452, "lng": 118.327}, {"name": "金城車站", "lat": 24.4331, "lng": 118.3201}, {"name": "山外車站", "lat": 24.4423, "lng": 118.4143}, {"name": "水頭碼頭", "lat": 24.4157, "lng": 118.2871}]},
     "TSA": {"name": "臺北松山機場", "lat": 25.0639, "lng": 121.5502, "station": "466920", "county": "臺北市", "flight_min": 70, "tdx_city": "Taipei", "places": [{"name": "臺北車站", "lat": 25.0477, "lng": 121.5171}]},

@@ -132,9 +132,13 @@ def update(months_ahead=1, log=print):
     return saved
 
 
-def today_schedule(route_id, now):
-    """回傳 (今天的班次 dict, 這個月的資料) 或 (None, None)。"""
-    path = os.path.join(SHIP_DIR, now.strftime("%Y-%m") + ".json")
+def day_schedule(route_id, day):
+    """回傳 (那天的班次 dict, 那個月的資料) 或 (None, None)。day 是 date 或 datetime。
+
+    那個月的船班表還沒下載（航港局還沒公布）時回傳 (None, None)；
+    有那個月、但那天欄位對不上（停航、加班船）時，班次是 None，日期會在 irregular_days 裡。
+    """
+    path = os.path.join(SHIP_DIR, day.strftime("%Y-%m") + ".json")
     if not os.path.exists(path):
         return None, None
     with open(path, encoding="utf-8") as f:
@@ -142,7 +146,12 @@ def today_schedule(route_id, now):
     r = month["routes"].get(route_id)
     if not r:
         return None, None
-    return r["days"].get(now.strftime("%Y-%m-%d")), {**r, "source": month["source"]}
+    return r["days"].get(day.strftime("%Y-%m-%d")), {**r, "source": month["source"]}
+
+
+def today_schedule(route_id, now):
+    """回傳 (今天的班次 dict, 這個月的資料) 或 (None, None)。"""
+    return day_schedule(route_id, now)
 
 
 if __name__ == "__main__":
