@@ -1,0 +1,57 @@
+services:
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:${HW5_PORT:-8080}:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web:/usr/share/nginx/html:ro
+    networks:
+      - web
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: hw5
+      POSTGRES_USER: hw5
+      POSTGRES_PASSWORD: ${HW5_DB_PASSWORD:?Set HW5_DB_PASSWORD in your terminal}
+    networks:
+      - web
+      - data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: hw5
+      POSTGRES_USER: hw5
+      POSTGRES_PASSWORD: ${HW5_DB_PASSWORD:?Set HW5_DB_PASSWORD in your terminal}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hw5", "-d", "hw5"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:

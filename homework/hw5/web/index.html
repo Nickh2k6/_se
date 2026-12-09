@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>課堂留言板</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+</head>
+<body>
+    <main>
+        <header class="page-header">
+            <p class="system-flow">Nginx <span aria-hidden="true">→</span> Python <span aria-hidden="true">→</span> PostgreSQL</p>
+            <h1>課堂留言板</h1>
+            <p>送出一則留言，再重啟服務，觀察資料是否還在。</p>
+        </header>
+
+        <form id="message-form">
+            <label for="message">留言內容</label>
+            <textarea id="message" name="message" rows="4" required></textarea>
+            <div class="form-footer">
+                <p id="submit-status" role="status"></p>
+                <button type="submit">送出留言</button>
+            </div>
+        </form>
+
+        <section class="messages" aria-labelledby="messages-heading">
+            <div class="section-header">
+                <h2 id="messages-heading">最近留言</h2>
+                <button id="refresh" type="button">重新整理</button>
+            </div>
+            <p id="load-status" role="status">載入中…</p>
+            <ol id="message-list"></ol>
+        </section>
+    </main>
+</body>
+</html>
