@@ -1,0 +1,21 @@
+{
+  "source": "HW6 測試班表",
+  "routes": {
+    "KMXM": {
+      "days": {
+        "2026-12-10": {
+          "outbound": [{"time": "09:30", "ship": "新金祥龍"}],
+          "inbound": [{"time": "13:00", "ship": "新金祥龍"}]
+        }
+      }
+    },
+    "KMQZ": {
+      "days": {
+        "2026-12-10": {
+          "outbound": [{"time": "09:50", "ship": "八方輪"}],
+          "inbound": [{"time": "11:10", "ship": "八方輪"}]
+        }
+      }
+    }
+  }
+}
