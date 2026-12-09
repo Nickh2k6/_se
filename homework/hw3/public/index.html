@@ -190,6 +190,9 @@
   .seat { color: var(--green); font-weight: 600; }
   .star { background: none; border: none; font-size: 18px; cursor: pointer; color: #c4cbd3; padding: 0; line-height: 1.2; }
   .star.on { color: #f5b301; }
+  .pin { background: none; border: none; cursor: pointer; font-size: 14px; padding: 0 2px; margin-left: 4px; opacity: .3; filter: grayscale(1); }
+  .pin:hover { opacity: .7; }
+  .pin.on { opacity: 1; filter: none; }
   .track { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; flex: 1 1 170px; }
   .alt .item { border-top: 1px solid var(--line); padding: 8px 0; font-size: 14px; }
@@ -556,9 +559,11 @@ function flightRow(f, k) {
   const id = esc(k + "|" + f.flight + "|" + f.date);
   const planBtn = (canGo(f, k) ? `<button class="plan-btn" data-plan="to|${id}">🧳 怎麼去機場</button>` : "")
     + (canPlan(f, k) ? `<button class="plan-btn" data-plan="from|${id}">🚌 降落後怎麼走</button>` : "");
+  const pinned = !!flightRecord(k, f.flight, f.date);
+  const pin = `<button class="pin ${pinned ? "on" : ""}" data-pin="${id}" title="${pinned ? "從我的紀錄移除" : "加入我的紀錄"}">📌</button>`;
   return `<div class="fl ${f.status === "done" ? "past" : ""}">
     ${f.status === "planned" ? "<span></span>" : `<button class="star ${tracked.includes(f.flight) ? "on" : ""}" data-flight="${esc(f.flight)}" title="追蹤這班">★</button>`}
-    <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${planBtn}</div>
+    <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${pin}${planBtn}</div>
     <div class="sub">${sub}</div></div>`;
 }
 
@@ -1708,7 +1713,63 @@ let records = JSON.parse(localStorage.getItem("records") || "[]");
 let recOn = false;      // 是否在「📌 我的紀錄」頁
 let recPick = null;     // 正在看哪一筆（null＝列表）
 let recHidden = [];     // 打開紀錄頁時暫時拿掉的地圖圖層，關掉後放回去
-const REC_TYPE = { ferry: "🚢 小三通", trip: "🚌 島上交通", plan: "✈️ 航班路線" };
+const REC_TYPE = { ferry: "🚢 小三通", trip: "🚌 島上交通", plan: "🧭 航班路線", flight: "✈️ 航班" };
+
+// 某班航班（離境／抵達、航班號、日期）有沒有存成紀錄
+const flightRecord = (k, no, date) => records.find((r) => r.type === "flight" && r.redo.k === k && r.redo.no === no && r.redo.date === date);
+
+// 航班列的 📌：沒存就存、存了就移除（跟 ⭐ 追蹤一樣用切換的）
+function toggleFlightRecord(k, no, date) {
+  const had = flightRecord(k, no, date);
+  if (had) {
+    records = records.filter((r) => r !== had);
+    saveRecords();
+    notify("已從我的紀錄移除", `${no}（${dayLabel(date)}）`);
+    return renderPanel();
+  }
+  const list = date === state.now.slice(0, 10) ? state[k] : (sched[date] && sched[date][k]) || [];
+  const f = list.find((x) => x.flight === no && x.date === date);
+  const ap = f && lastAlt && lastAlt.airports[f.airport];
+  if (!f) return;
+  const knh = lastAlt.airports.KNH, out = k === "departures";
+  const [a, b] = out ? ["金門", f.airport_name] : [f.airport_name, "金門"];
+  // 金門的時間是 scheduled；臺灣那端的時間：定期班表有 other_time，今天的即時資料沒有就不寫
+  const kmTime = f.scheduled, twTime = f.other_time || "";
+  const [dep, arr] = out ? [kmTime, twTime] : [twTime, kmTime];
+  const code = f.flight.split(" ")[0], bk = BOOKING[code];
+  const html = `<ul class="steps">
+      <li><span class="ic">🛫</span>${dep ? `<b>${esc(dep)}</b> ` : ""}從${esc(a)}起飛</li>
+      <li><span class="ic">🛬</span>${arr ? `<b>${esc(arr)}</b> ` : ""}抵達${esc(b)}</li></ul>
+    <div class="muted">${esc(f.airline)}　${f.status === "planned" ? "（存的時候是定期班表的表定時間）" : `（存的時候狀態：${esc(f.label || f.remark || STATUS_TEXT[f.status] || "")}）`}</div>
+    ${bk ? `<div class="booking"><b>🎫 官網訂票</b><a href="${bk.url}" target="_blank" rel="noopener">${bk.name} 訂位購票 ↗</a></div>` : ""}`;
+  // 地圖：金門 ⇄ 航點的一條線和兩個點（格式跟 snapshotLayer 一樣，紀錄頁用 drawSnapshot 畫）
+  const shapes = ap ? [
+    { kind: "line", pts: out ? [[knh.lat, knh.lng], [ap.lat, ap.lng]] : [[ap.lat, ap.lng], [knh.lat, knh.lng]],
+      o: { color: "#2563eb", weight: 4, dashArray: "8 6" }, t: { text: `✈️ ${f.flight}`, sticky: true } },
+    { kind: "dot", at: [knh.lat, knh.lng], o: { radius: 8, color: "#fff", weight: 3, fillColor: "#12324f", fillOpacity: 1 },
+      t: { text: "✈️ 金門尚義機場", permanent: true, direction: "left", offset: [-8, 0], className: "ap-label" } },
+    { kind: "dot", at: [ap.lat, ap.lng], o: { radius: 8, color: "#fff", weight: 3, fillColor: "#d63131", fillOpacity: 1 },
+      t: { text: `✈️ ${ap.name}`, permanent: true, direction: "right", offset: [8, 0], className: "ap-label" } },
+  ] : [];
+  records.unshift({ id: Date.now(), saved: twNow(), type: "flight", day: f.date,
+    title: `${f.flight}　${a} → ${b}　${dayLabel(f.date)} ${f.scheduled}`, html, map: shapes,
+    redo: { k, no: f.flight, date: f.date, airport: f.airport } });
+  saveRecords();
+  notify("📌 已加入我的紀錄", `${f.flight}（${dayLabel(f.date)}），按側欄上方的 📌 隨時查看`);
+  renderPanel();
+}
+
+// 航班紀錄的最新狀態：當天才有即時資料（延誤、取消、登機門）
+function flightLiveHtml(rec) {
+  const today = state.now.slice(0, 10), r = rec.redo;
+  if (rec.day > today) return `<p class="muted">出發當天再打開這筆紀錄，會顯示即時狀態（延誤、取消、登機門）。</p>`;
+  if (rec.day < today) return "";
+  const f = state[r.k].find((x) => x.flight === r.no && x.date === r.date);
+  if (!f) return `<p class="muted">今天的航班表裡找不到這班（可能停飛或改了班號），請回航班總覽確認。</p>`;
+  const time = f.actual ? `實際 ${esc(f.actual)}` : f.estimated ? `預計 ${esc(f.estimated)}` : "";
+  return `<div class="taxi"><b>目前狀態</b>　${statusBadge(f)}　表定 ${esc(f.scheduled)}${time ? `　${time}` : ""}${f.gate ? `　登機門 ${esc(f.gate)}` : ""}
+    ${f.booking ? `<br>訂位：${esc(f.booking)}` : ""}<div class="muted">${esc(hm(state.now))} 更新</div></div>`;
+}
 
 const saveRecords = () => localStorage.setItem("records", JSON.stringify(records));
 
@@ -1820,6 +1881,13 @@ function closeRecords(render = true) {
   else if (!ferryOn && !tripOn()) setMapView(mapView);
 }
 
+// 列表上：今天的航班紀錄直接顯示目前狀態
+function recLiveBadge(r, today) {
+  if (r.type !== "flight" || r.day !== today) return "";
+  const f = state[r.redo.k].find((x) => x.flight === r.redo.no && x.date === r.redo.date);
+  return f ? `　${statusBadge(f)}` : "";
+}
+
 function renderRecords() {
   const today = twNow().slice(0, 10);
   const rec = records.find((r) => r.id === recPick);
@@ -1827,10 +1895,10 @@ function renderRecords() {
   if (!rec) {
     h = `<button class="back" data-recclose="1">← 返回</button>
       <h2>📌 我的紀錄</h2>
-      <div class="muted">存在這個瀏覽器裡，不會上傳；換手機、換瀏覽器或清除瀏覽資料就看不到。在小三通規劃、島上交通、降落後怎麼走／怎麼去機場按「📌 存成紀錄」就會出現在這裡。</div>`;
+      <div class="muted">存在這個瀏覽器裡，不會上傳；換手機、換瀏覽器或清除瀏覽資料就看不到。在航班列按 📌，或在小三通規劃、島上交通、降落後怎麼走／怎麼去機場按「📌 存成紀錄」就會出現在這裡。</div>`;
     h += records.length ? records.map((r) => `<div class="opt rec-item ${r.day < today ? "past" : ""}" data-rec="${r.id}">
         <b>${esc(r.title)}</b>
-        <div class="muted">${REC_TYPE[r.type] || ""}${r.day < today ? "　（已經過了）" : ""}　存於 ${esc(whenText(r.saved))}</div></div>`).join("")
+        <div class="muted">${REC_TYPE[r.type] || ""}${r.day < today ? "　（已經過了）" : ""}${recLiveBadge(r, today)}　存於 ${esc(whenText(r.saved))}</div></div>`).join("")
       : `<p class="muted" style="margin-top:14px">還沒有紀錄。</p>`;
     mapLayers.record && mapLayers.record.clearLayers();
   } else {
@@ -1839,10 +1907,10 @@ function renderRecords() {
       <h2>${REC_TYPE[rec.type] || ""}　${esc(rec.title)}</h2>
       <div class="muted">存於 ${esc(whenText(rec.saved))}。這是當時查到的時間；之後航班、船班或公車若有異動，請以最新公告為準${past ? "（這個行程的日期已經過了）" : ""}。</div>
       <div class="rec-actions">
-        ${past ? "" : `<button data-redo="${rec.id}">🔄 用這組設定重新查</button>`}
+        ${past ? "" : `<button data-redo="${rec.id}">${rec.type === "flight" ? "✈️ 看這班航班" : "🔄 用這組設定重新查"}</button>`}
         <button class="danger" data-recdel="${rec.id}">🗑 刪除</button>
       </div>
-      <div class="rec-body">${rec.html}</div>`;
+      <div class="rec-body">${rec.type === "flight" ? flightLiveHtml(rec) : ""}${rec.html}</div>`;
   }
   $("recordView").innerHTML = h;
 }
@@ -1854,6 +1922,11 @@ function redoRecord(rec) {
   if (rec.type === "ferry") {
     ferry = { ...r };
     openFerry();
+  } else if (rec.type === "flight") {
+    flyDate = r.date === state.now.slice(0, 10) ? null : r.date;
+    mapView = "routes";
+    selectAirport(r.airport);
+    setMapView("routes");
   } else if (rec.type === "trip") {
     Object.assign(trip, { from: r.from, to: r.to, mode: r.mode, time: r.time, day: r.day, next: "to" });
     goMenu("island");
@@ -2192,6 +2265,11 @@ $("panel").addEventListener("click", (e) => {
   if (go) {
     e.preventDefault();
     return go.dataset.goto === "ferry" ? openFerry() : goMenu(go.dataset.goto);
+  }
+  const pinBtn = e.target.closest("[data-pin]");
+  if (pinBtn) {                          // 航班列的 📌：加入／移除我的紀錄
+    const [k, no, date] = pinBtn.dataset.pin.split("|");
+    return toggleFlightRecord(k, no, date);
   }
   const tr = e.target.closest("[data-tpt],[data-tplace],[data-tswap],[data-tlocate],[data-tnow],[data-topt]");
   if (tr) {                              // 島上交通
