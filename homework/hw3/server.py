@@ -51,7 +51,8 @@ TTL = {"dep": 120, "arr": 120, "obs": 600, "fog": 600, "fcst": 1800, "bus_eta": 
 # API 失敗時，舊資料最多還能用多久（秒）。超過就當成抓不到，免得拿好幾天前的天氣判斷今天
 MAX_STALE = {"dep": 1800, "arr": 1800, "kma_dep": 1800, "kma_arr": 1800,
              "obs": 3600, "fog": 3600, "fcst": 6 * 3600, "bus_eta": 300, "ship_routes": 7 * 86400,
-             "airport_obs": 3600, "county_fcst": 6 * 3600, "air_sched": 7 * 86400}
+             "airport_obs": 3600, "county_fcst": 6 * 3600, "air_sched": 7 * 86400,
+             "kinmen_places": 30 * 86400}
 
 
 # ---------- 設定 ----------
@@ -705,14 +706,23 @@ def api_route(query):
     if hit and time.time() - hit[0] < ROUTE_TTL:
         return hit[1]
 
-    routes, seen = [], set()
+    routes, seen, errors = [], set(), []
     for walk in WALK_LIMITS_MIN:
-        for r in ask_routes(origin, dest, mode, when, now, walk):
+        try:
+            found = ask_routes(origin, dest, mode, when, now, walk)
+        except Exception as e:
+            # TDX 在「這個步行上限內找不到走法」時常直接回 404，不是回空的結果；
+            # 先記下來、繼續用下一個步行上限查，全部都失敗才把錯誤丟出去
+            errors.append(e)
+            continue
+        for r in found:
             # 兩次查詢常給出同一種走法：出發、抵達時間和搭的車都一樣就只留一個
             same = (r["date"], r["start"], r["end"], tuple(l.get("name", "") for l in r["legs"] if l["type"] == "transit"))
             if same not in seen:
                 seen.add(same)
                 routes.append(r)
+    if len(errors) == len(WALK_LIMITS_MIN):
+        raise errors[0]
     if mode == "arrive":
         routes.sort(key=lambda r: (r["date"], r["start"]), reverse=True)  # 越晚出發越好（還能準時到）
     else:
@@ -740,9 +750,14 @@ def ask_routes(origin, dest, mode, when, now, walk):
                   ("arrival" if mode == "arrive" else "depart"): ask.strftime("%Y-%m-%dT%H:%M:%S"),
                   "first_mile_mode": "0", "first_mile_time": str(walk),
                   "last_mile_mode": "0", "last_mile_time": str(walk)}
-        d = tdx_get(ROUTING_URL + "?" + urllib.parse.urlencode(params))
-        if d.get("result") != "success":
-            raise RuntimeError("TDX 路線規劃回傳失敗")
+        try:
+            d = tdx_get(ROUTING_URL + "?" + urllib.parse.urlencode(params))
+            if d.get("result") != "success":
+                raise RuntimeError("TDX 路線規劃回傳失敗")
+        except Exception:
+            if attempt == 0:
+                raise
+            break  # 第二次（挪時間再問）失敗：保留第一次查到的
         raw = d.get("data", {}).get("routes", [])
         for r in raw:
             start, end = r.get("start_time", "")[:16], r.get("end_time", "")[:16]
@@ -771,6 +786,61 @@ def ask_routes(origin, dest, mode, when, now, walk):
         if late_min <= 0 or ask < now + timedelta(minutes=10):
             break  # 挪了之後已經來不及，就不用再問
     return routes
+
+
+# ---------- 島上交通的地點搜尋（金門公車站牌） ----------
+# TDX 的觀光景點資料拿不到（回 404），但金門很多站牌就用景點命名（莒光樓、翟山坑道、陳景蘭洋樓…），
+# 所以拿全部公車站牌當作可以搜尋的地點清單。站牌幾乎不會變，一天更新一次就好
+PLACES_TTL = 86400
+SAME_PLACE_M = 1200       # 同名站牌相距多少公尺以內，算同一個地方（例如馬路兩側兩個方向的站牌、同一個村的幾個站）
+HUB_STOPS = ("金城車站", "山外車站", "沙美車站", "烈嶼車站", "金門大學", "古寧頭戰史館")  # 同名但不同地方時，用最近的這幾站來區分
+
+
+def distance_m(a, b):
+    """兩個 (緯度, 經度) 之間的大約距離（公尺）；金門範圍很小，用平面近似就夠準。"""
+    dy = (a[0] - b[0]) * 111000
+    dx = (a[1] - b[1]) * 111000 * math.cos(math.radians(a[0]))
+    return math.hypot(dx, dy)
+
+
+def fetch_kinmen_places():
+    """抓金門全部公車站牌 → [{name, lat, lng}]，同名又很近的合併成一個點。"""
+    rows = tdx_get(TDX_BASE + "/v2/Bus/Stop/City/KinmenCounty?" + urllib.parse.urlencode(
+        {"$format": "JSON", "$select": "StopName,StopPosition", "$top": "10000"}))
+    groups = {}  # 名字 → [[(緯度, 經度), ...], ...]，每一組是同一個地方
+    for r in rows:
+        name = (r.get("StopName") or {}).get("Zh_tw", "").strip()
+        pos = r.get("StopPosition") or {}
+        if not name or pos.get("PositionLat") is None:
+            continue
+        pt = (pos["PositionLat"], pos["PositionLon"])
+        clusters = groups.setdefault(name, [])
+        for c in clusters:
+            if distance_m(c[0], pt) <= SAME_PLACE_M:
+                c.append(pt)
+                break
+        else:
+            clusters.append([pt])
+    # 每一組取平均位置
+    centers = {name: [(sum(p[0] for p in c) / len(c), sum(p[1] for p in c) / len(c)) for c in clusters]
+               for name, clusters in groups.items()}
+    hubs = {h: centers[h][0] for h in HUB_STOPS if h in centers}
+    places = []
+    for name, pts in centers.items():
+        for pt in pts:
+            label = name
+            if len(pts) > 1 and hubs:  # 同名但在不同地方：加上「近 某某車站」
+                near = min(hubs, key=lambda h: distance_m(hubs[h], pt))
+                label = f"{name}（近{near}）"
+            places.append({"name": label, "lat": round(pt[0], 6), "lng": round(pt[1], 6)})
+    places.sort(key=lambda p: p["name"])
+    return places
+
+
+def api_places():
+    """/api/places → 金門可以搜尋的地點（公車站牌）。"""
+    places, meta = cached("kinmen_places", PLACES_TTL, fetch_kinmen_places)
+    return {"places": places, "meta": meta}
 
 
 # ---------- 未來日期的航班（TDX 定期航班時刻表） ----------
@@ -921,6 +991,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(api_alternatives())
             if url.path == "/api/weather":
                 return self.send_json(api_weather())
+            if url.path == "/api/places":
+                return self.send_json(api_places())
             # 路線規劃和公車即時：參數來自網址，每個參數只取第一個值
             query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
             if url.path == "/api/route":
