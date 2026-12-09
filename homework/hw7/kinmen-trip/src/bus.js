@@ -32,9 +32,9 @@ function nearestStop(stops, point, name) {
 }
 
 // 快取的 key 只留文字、數字、底線和減號
-const safeKey = (s) => s.replace(/[^\p{L}\p{N}_-]/gu, '_');
+export const safeKey = (s) => s.replace(/[^\p{L}\p{N}_-]/gu, '_');
 // 網址路徑裡的路線名稱：連 !'()* 也編碼（跟 Python 的 quote(safe="") 一樣）
-const quotePath = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+export const quotePath = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 function busEta(e) {
   const sec = e.EstimateTime;
