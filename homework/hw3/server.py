@@ -666,7 +666,9 @@ def summarize_route(r):
                "meters": round(s.get("travelSummary", {}).get("length", 0))}
         if s["type"] == "transit":
             leg.update(name=t.get("shortName") or t.get("name", ""), long_name=t.get("longName", ""),
-                       headsign=t.get("headsign", ""), fare=t.get("fare"))
+                       headsign=t.get("headsign", ""), fare=t.get("fare"),
+                       # 客運業者代碼開頭是縣市（例如 KIN_0807＝金門），查公車路線形狀要用
+                       city=AGENCY_CITY.get((s.get("agency") or {}).get("agency_id", "")[:3]))
             fare += t.get("fare") or 0
             # 經過的站：畫地圖用（TDX 沒有給路線形狀，就用站點連線）
             mids = [place_of(m["departure"]) for m in s.get("intermediateStops", [])]
@@ -729,7 +731,11 @@ def api_route(query):
         # 越早到的排越前面（TDX 給的順序不一定，曾把晚 30 分鐘到的排第一）；一樣時間到的，走比較少路的排前面
         routes.sort(key=lambda r: (datetime.strptime(r["date"] + r["start"], "%Y-%m-%d%H:%M") + timedelta(minutes=r["minutes"]),
                                    sum(l["minutes"] for l in r["legs"] if l["type"] == "pedestrian")))
-    result = {"mode": mode, mode: when.strftime("%Y-%m-%dT%H:%M"), "routes": routes[:ROUTE_MAX]}
+    routes = routes[:ROUTE_MAX]
+    for r in routes:  # 公車那幾段補上沿著道路的形狀，地圖才不會畫成站牌之間的直線
+        for leg in r["legs"]:
+            add_bus_path(leg)
+    result = {"mode": mode, mode: when.strftime("%Y-%m-%dT%H:%M"), "routes": routes}
     _route_cache[key] = (time.time(), result)
     if len(_route_cache) > 300:  # 避免記憶體一直長大：太多就清掉最舊的一半
         for k in sorted(_route_cache, key=lambda k: _route_cache[k][0])[:150]:
@@ -786,6 +792,111 @@ def ask_routes(origin, dest, mode, when, now, walk):
         if late_min <= 0 or ask < now + timedelta(minutes=10):
             break  # 挪了之後已經來不及，就不用再問
     return routes
+
+
+# ---------- 公車沿著道路的形狀（TDX 公車路線線型） ----------
+# TDX 路線規劃只給經過的站牌，沒有道路形狀；站牌之間直接連線會穿過房子、抄捷徑。
+# 所以另外向 TDX 要整條公車路線的線型，截出「上車站到下車站」那一段給地圖畫
+
+# 客運業者代碼的開頭 → TDX 的縣市代碼（例如 KIN_0807 是金門、TPE_0303 是臺北）
+AGENCY_CITY = {"KIN": "KinmenCounty", "TPE": "Taipei", "NWT": "NewTaipei", "TXG": "Taichung",
+               "TNN": "Tainan", "KHH": "Kaohsiung"}
+SHAPE_TTL = 86400        # 路線線型幾乎不會變，一天更新一次
+SHAPE_NEAR_M = 300       # 上下車站離線型超過這個距離，就當作對不上（可能是另一個方向或另一條支線）
+
+
+def parse_linestring(wkt):
+    """'LINESTRING(118.41 24.44,118.42 24.45)' → [(24.44, 118.41), ...]（TDX 是先經度、後緯度）。"""
+    nums = re.findall(r"-?\d+(?:\.\d+)?", wkt or "")
+    return [(float(nums[i + 1]), float(nums[i])) for i in range(0, len(nums) - 1, 2)]
+
+
+def project_m(p, a, b):
+    """點 p 投影到線段 a→b 上：回傳 (距離公尺, 在線段上的比例 0～1, 投影點)。範圍很小，用平面近似。"""
+    k = 111000 * math.cos(math.radians(p[0]))  # 這個緯度上，經度 1 度大約幾公尺
+    ax, ay = (a[1] - p[1]) * k, (a[0] - p[0]) * 111000
+    bx, by = (b[1] - p[1]) * k, (b[0] - p[0]) * 111000
+    dx, dy = bx - ax, by - ay
+    seg2 = dx * dx + dy * dy
+    t = 0.0 if seg2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / seg2))
+    q = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+    return math.hypot(ax + t * dx, ay + t * dy), t, q
+
+
+def line_length_m(pts):
+    return sum(distance_m(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+
+
+def clip_shape(line, board, alight):
+    """從一條路線線型截出「上車站 → 下車站」那段，回傳 (點列, 長度公尺)；對不上回傳 None。
+
+    同一條路可能經過同一個地方兩次（環狀線、去回走同一條路），所以上車位置每個候選都試，
+    下車位置一定要在上車位置之後，最後挑最短的那一段。
+    """
+    if len(line) < 2:
+        return None
+    near = [(i, *project_m(board, line[i], line[i + 1])) for i in range(len(line) - 1)]
+    # 離上車站夠近的線段，連續的一串只留最近的那一個，當作一個上車候選
+    starts, run = [], None
+    for i, d, t, q in near:
+        if d <= SHAPE_NEAR_M:
+            if run is None or d < run[1]:
+                run = (i, d, t, q)
+        elif run is not None:  # 離開了上車站附近，這一串結束
+            starts.append(run)
+            run = None
+    if run is not None:
+        starts.append(run)
+    best = None
+    for si, _, st, sq in starts:
+        # 在上車位置之後，找離下車站最近的位置
+        end = None
+        for i in range(si, len(line) - 1):
+            d, t, q = project_m(alight, line[i], line[i + 1])
+            if i == si and t < st:
+                continue  # 同一段但在上車位置前面
+            if end is None or d < end[0]:
+                end = (d, i, q)
+        if end is None or end[0] > SHAPE_NEAR_M:
+            continue
+        pts = [board, sq, *line[si + 1:end[1] + 1], end[2], alight]
+        length = line_length_m(pts)
+        if best is None or length < best[1]:
+            best = (pts, length)
+    return best
+
+
+def fetch_shapes(city, route):
+    """TDX 公車路線線型 → [[(緯度, 經度), ...], ...]，每個方向／支線一條。"""
+    rows = tdx(f"/v2/Bus/Shape/City/{city}/{urllib.parse.quote(route, safe='')}",
+               **{"$select": "RouteName,Geometry"})
+    # TDX 會順便回傳名稱相近的路線（例如「藍1往金城繞環保局」），只留名稱完全一樣的
+    return [parse_linestring(r.get("Geometry")) for r in rows
+            if (r.get("RouteName") or {}).get("Zh_tw") == route]
+
+
+def add_bus_path(leg):
+    """替一段公車補上沿著道路的點列 leg["path"]；查不到或對不上就不加，地圖照舊用站牌連線。"""
+    if leg.get("mode") != "Bus" or not leg.get("city") or not leg.get("name"):
+        return
+    if leg["from"]["lat"] is None or leg["to"]["lat"] is None:
+        return
+    try:
+        shapes, _ = cached("shape_" + re.sub(r"[^\w-]", "_", f"{leg['city']}_{leg['name']}"), SHAPE_TTL,
+                           lambda: fetch_shapes(leg["city"], leg["name"]))
+    except Exception:
+        return
+    board, alight = (leg["from"]["lat"], leg["from"]["lng"]), (leg["to"]["lat"], leg["to"]["lng"])
+    best = None
+    for line in shapes:
+        cut = clip_shape([tuple(p) for p in line], board, alight)
+        if cut and (best is None or cut[1] < best[1]):
+            best = cut
+    # 截出來的路比站牌連線長太多，代表對錯方向或支線，寧可不用。
+    # （TDX 給公車段的距離都是 0，只能拿站牌連線比；實測正常的情況是 1.0～1.2 倍）
+    stops_m = line_length_m([tuple(p) for p in leg.get("stops") or []])
+    if best and best[1] <= stops_m * 1.8 + 500:
+        leg["path"] = [[round(p[0], 6), round(p[1], 6)] for p in best[0]]
 
 
 # ---------- 島上交通的地點搜尋（金門公車站牌） ----------

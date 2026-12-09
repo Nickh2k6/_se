@@ -1176,11 +1176,13 @@ function drawLegs(layer, legs, pts) {
     if (a[0] == null || b[0] == null) continue;
     if (l.type === "transit") {
       const color = MODE_COLOR[l.mode] || "#2563eb";
-      L.polyline(l.stops, { color, weight: 5, opacity: 0.85 }).bindTooltip(`${MODE[l.mode] || l.mode} ${l.name}`, { sticky: true }).addTo(layer);
+      // 公車有 path（沿著道路的形狀）就照道路畫；沒有的話用經過的站牌連線
+      const line = l.path || l.stops;
+      L.polyline(line, { color, weight: 5, opacity: 0.85 }).bindTooltip(`${MODE[l.mode] || l.mode} ${l.name}`, { sticky: true }).addTo(layer);
       for (const [p, label] of [[a, `${l.from.time} 上車：${l.from.name}`], [b, `${l.to.time} 下車：${l.to.name}`]]) {
         L.circleMarker(p, { radius: 6, color, weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(label).addTo(layer);
       }
-      pts.push(...l.stops);
+      pts.push(...line);
     } else if (l.type === "pedestrian") {
       L.polyline([a, b], { color: "#6b7684", weight: 3, dashArray: "4 6" }).bindTooltip(`步行 ${l.minutes} 分鐘`, { sticky: true }).addTo(layer);
     }
