@@ -166,6 +166,8 @@
   .booking { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 13px; }
   .booking a { border: 1px solid var(--blue); color: var(--blue); border-radius: 16px; padding: 2px 12px; text-decoration: none; background: #fff; }
   .booking a:hover { background: #f0f5ff; }
+  .cancel-help { margin-top: 4px; padding: 4px 8px; border-left: 3px solid var(--red); background: #fff5f5; color: var(--text); line-height: 1.7; }
+  .cancel-help a { color: var(--blue); }
   /* 小三通規劃 */
   .ferry-form { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; font-size: 14px; margin: 8px 0; }
   .ferry-form select { border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; background: #fff; }
@@ -601,7 +603,42 @@ function flightRow(f, k) {
   return `<div class="fl ${f.status === "done" ? "past" : ""}">
     ${f.status === "planned" ? "<span></span>" : `<button class="star ${tracked.includes(f.flight) ? "on" : ""}" data-flight="${esc(f.flight)}" title="追蹤這班">★</button>`}
     <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${fullBadge(f)}${pin}${planBtn}</div>
-    <div class="sub">${sub}</div></div>`;
+    <div class="sub">${sub}</div>${f.status === "cancelled" ? cancelHelpHtml(f, k) : ""}</div>`;
+}
+
+// 取消那班底下的備案：同航線下一班＋航空公司改票／候補（只有今天的即時資料才會有「取消」）
+function cancelHelpHtml(f, k) {
+  const short = f.airport_name || f.airport;
+  const route = k === "departures" ? `金門 → ${short}` : `${short} → 金門`;
+  const nx = nextOnRoute(f, k);
+  const when = (x) => x.estimated || x.scheduled;
+  const next = nx === null ? "查詢中…"
+    : nx.notYet ? "今天沒有了，航空公司還沒公布明天的班表"
+    : nx.error ? `今天沒有了，明天的班表暫時查不到（${esc(nx.error)}）`
+    : !nx.f ? `今天和明天都沒有${esc(route)}的航班`
+    : nx.day === f.date ? `<b>${esc(nx.f.flight)}　${esc(when(nx.f))}</b> ${statusBadge(nx.f)}${fullBadge(nx.f)}`
+    : `今天沒有了，明天第一班 <b>${esc(nx.f.flight)}　${esc(nx.f.scheduled)}</b>（表定）`;
+  const air = BOOKING[f.flight.split(" ")[0]];
+  const rebook = air ? `<a href="${air.url}" target="_blank" rel="noopener">${air.name} 改票／候補 ↗</a>
+    <span class="muted">請在官網選「${esc(route)}」、${esc(dayLabel(f.date))}</span>` : "";
+  return `<div class="sub cancel-help">➡️ 同航線下一班：${next}${rebook ? `<br>🎫 ${rebook}` : ""}</div>`;
+}
+
+// 同航線（同方向、同一個臺灣機場）排在取消那班之後、沒取消也還沒飛的第一班；今天沒有就看明天的定期班表
+// 回傳 { f, day }；明天班表還在載入回傳 null；查不到回傳 { error }；明天還沒公布回傳 { notYet: true }
+function nextOnRoute(f, k) {
+  const when = (x) => x.estimated || x.scheduled;
+  const same = (x) => x.airport === f.airport && x.status !== "cancelled" && x.status !== "done";
+  const today = state[k].filter((x) => x.date === f.date && same(x) && x.scheduled > f.scheduled)
+    .sort((a, b) => when(a).localeCompare(when(b)))[0];
+  if (today) return { f: today, day: f.date };
+  const tmr = addDays(f.date, 1), sc = sched[tmr];
+  if (!sc) { loadSchedule(tmr); return null; }
+  if (sc.loading) return null;
+  if (sc.error) return { error: sc.error };
+  if (sc.last_date && tmr > sc.last_date) return { notYet: true };
+  const first = sc[k].filter(same).sort((a, b) => a.scheduled.localeCompare(b.scheduled))[0];
+  return { f: first || null, day: tmr };
 }
 
 // 這班能不能規劃降落後的路線：取消的不行；降落的機場要有設定縣市（目前金門、松山、臺中、臺南、高雄）
