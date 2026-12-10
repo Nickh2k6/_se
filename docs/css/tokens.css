@@ -15,7 +15,10 @@
   /* 高粱色是訊號色（主要按鈕、焦點框），也是「工具與流程」類作業的顏色 */
   --color-accent: oklch(80% 0.14 78); --color-accent-ink: oklch(20% 0.03 70); --color-focus: oklch(82% 0.18 80);
   /* 三種作業的顏色：紅磚＝網站、高粱＝工具與流程、海＝書 */
-  --color-web: oklch(70% 0.15 35); --color-error-on-dark: oklch(68% 0.2 22); --color-tool: var(--color-accent); --color-book: oklch(78% 0.09 165);
+  --color-web: oklch(70% 0.15 35); --color-error-on-dark: oklch(68% 0.2 22);
+  /* AQI 六個等級，和 hw7 看板用同一組顏色 */
+  --color-aqi-good: #3E9B5B; --color-aqi-moderate: #D9B21E; --color-aqi-usg: #E5822A; --color-aqi-unhealthy: #D23F3F; --color-aqi-very: #8A4AA3; --color-aqi-hazard: #7B2433; --color-tool: var(--color-accent); --color-book: oklch(78% 0.09 165);
+  --color-chart-long: oklch(70% 0.13 165); --color-chart-short: oklch(56% 0.014 70); --color-chart-guide: var(--color-ink-2);
   --font-display: "Noto Serif TC", ui-serif, serif; --font-body: "Noto Sans TC", ui-sans-serif, system-ui, sans-serif; --font-outlier: "JetBrains Mono", ui-monospace, monospace;
   --radius-card: 4px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
   --tracking-display: 0.01em;

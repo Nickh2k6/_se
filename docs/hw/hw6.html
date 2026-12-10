@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw6 hw3 的三層測試：21 個測試守著 hw3｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw6 用單元測試、系統測試和 Playwright 瀏覽器測試檢查 hw3 金門交通助手。可以重播三層測試實際跑出的輸出，看每一層測到哪裡，以及測試怎麼抓到一次介面變更。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--tool">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw6">hw6 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，重播三層測試輸出的假終端機在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>21 個測試，</span><br><span>守著 hw3</span></h1>
+        <p class="hero__lede">從一個判斷函式，<br>一路測到瀏覽器裡的畫面。</p>
+        <p class="hw-meta">hw6，單元 <span class="figure">8</span>、系統 <span class="figure">7</span>、瀏覽器 <span class="figure">6</span>，12 月 10 日改成測 <a href="hw3.html">hw3</a></p>
+        <div class="hero__actions">
+          <a class="btn" href="#layers">看每一層測到哪裡</a>
+          <a class="btn btn--quiet" href="https://github.com/Nickh2k6/_se/blob/main/homework/hw6/TESTING.md">看測試詳解</a>
+        </div>
+      </div>
+
+      <figure class="term" data-terminal data-runs="hw6-runs.js">
+        <ul class="term__picker" data-terminal-picker aria-label="選一層測試重播" hidden></ul>
+        <pre class="term__screen" data-terminal-screen tabindex="0" aria-label="測試的輸出"><span class="term__line term__line--cmd">$ CI=1 npx playwright test --reporter=list 2&gt;&amp;1 | grep -v WebServer</span>
+<span class="term__line term__line--body">Running 6 tests using 1 worker</span>
+<span class="term__line term__line--body"></span>
+<span class="term__line term__line--got">  ✓  1 [chromium] › tests/kinmen-trip.spec.js:10:1 › 首頁顯示後端計算的停飛燈號與取消航班 (293ms)</span>
+<span class="term__line term__line--got">  ✓  2 [chromium] › tests/kinmen-trip.spec.js:20:1 › 搜尋航班號會篩選目前的清單 (215ms)</span>
+<span class="term__line term__line--got">  ✓  3 [chromium] › tests/kinmen-trip.spec.js:34:1 › 可以隱藏已起飛的航班，再切換到抵達清單 (258ms)</span>
+<span class="term__line term__line--got">  ✓  4 [chromium] › tests/kinmen-trip.spec.js:47:1 › 從金門出發可切換廈門與泉州的船班 (306ms)</span>
+<span class="term__line term__line--got">  ✓  5 [chromium] › tests/kinmen-trip.spec.js:66:1 › 重新整理後仍能在我的紀錄看到已收藏的航班 (314ms)</span>
+<span class="term__line term__line--got">  ✓  6 [chromium] › tests/kinmen-trip.spec.js:80:1 › 航班資料請求失敗時顯示提示 (137ms)</span>
+<span class="term__line term__line--body"></span>
+<span class="term__line term__line--got">  6 passed (2.2s)</span></pre>
+        <figcaption class="term__caption">
+          <p class="term__readout" data-terminal-readout aria-live="polite">12 月 11 日在我電腦上跑的。三層加起來 21 個，全部通過。</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 三層測試各自經過 hw3 的哪幾層 -->
+    <section class="hw-section container" id="layers" aria-labelledby="layers-title">
+      <h2 id="layers-title">每一層測到哪裡</h2>
+      <p class="hw-section__lede">越上層經過的程式越多，越下層越能指出是哪一條規則出錯。</p>
+      <div class="cover-wrap" tabindex="0" role="region" aria-labelledby="layers-title">
+        <table class="cover">
+          <thead>
+            <tr>
+              <th scope="col">hw3 的程式</th>
+              <th scope="col">單元測試 <span class="figure">8</span></th>
+              <th scope="col">系統測試 <span class="figure">7</span></th>
+              <th scope="col">瀏覽器測試 <span class="figure">6</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">網頁畫面和操作<span class="cover__code"><code>public/index.html</code></span></th>
+              <td class="cover__miss">不經過</td>
+              <td class="cover__miss">不經過</td>
+              <td class="cover__hit">Chromium 點按鈕、打字、重新整理</td>
+            </tr>
+            <tr>
+              <th scope="row">HTTP 路由和 JSON<span class="cover__code"><code>/api/status</code>、<code>/api/ferry</code></span></th>
+              <td class="cover__miss">不經過</td>
+              <td class="cover__hit">送真的 HTTP 請求，看狀態碼和欄位</td>
+              <td class="cover__hit">網頁自己去拿</td>
+            </tr>
+            <tr>
+              <th scope="row">判斷規則<span class="cover__code"><code>analyze()</code>、<code>fog_risk()</code></span></th>
+              <td class="cover__hit">直接呼叫，比對回傳值</td>
+              <td class="cover__hit">算出燈號再回傳</td>
+              <td class="cover__hit">燈號畫到畫面上</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">失敗時指出</th>
+              <td>哪組能見度或航班狀態算錯</td>
+              <td>哪個狀態碼或 JSON 欄位不對</td>
+              <td>截圖和操作重播記錄</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- 固定測試資料：換一層底色 -->
+    <section class="hw-band" id="fixture" aria-labelledby="fixture-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="fixture-title">永遠停在<br>12 月 10 日 8:00</h2>
+          <p class="hw-section__lede">航空站、氣象署和交通部的資料都換成固定值，不用金鑰，明天跑也是同樣結果。</p>
+        </div>
+        <dl class="levels">
+          <div class="levels__row"><dt class="levels__name">時間</dt><dd>2026-12-10 08:00，後端和瀏覽器設成同一個時間。</dd></div>
+          <div class="levels__row"><dt class="levels__name">航班</dt><dd><code>AE 1262</code> 已起飛，<code>B7 8802</code> 取消。</dd></div>
+          <div class="levels__row"><dt class="levels__name">天氣</dt><dd>金門能見度 3 公里，沒有濃霧特報。</dd></div>
+          <div class="levels__row"><dt class="levels__name levels__name--warn">應該看到</dt><dd>一班取消加上能見度 3 公里，燈號是「可能停飛」。</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 測試抓到的一次介面變更 -->
+    <section class="hw-section container" id="caught" aria-labelledby="caught-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="caught-title">12 月 11 日<br>抓到一次改動</h2>
+          <p class="hw-section__lede">hw3 讓搜尋框也能找機場和航空公司，找不到時的訊息改成會寫出你打的字。</p>
+          <p>Python 的 15 個測試都過，只有瀏覽器測試 6 個過 5 個，所以問題出在畫面這層。hw3 沒有壞，是測試還在等舊的訊息。把期望改成新訊息，6 個全過。</p>
+        </div>
+        <figure class="term">
+          <pre class="term__screen term__screen--short" tabindex="0" aria-label="修正前的失敗輸出和修正的那一行"><span class="term__line term__line--note">修正前，瀏覽器測試的輸出（節錄）</span>
+<span class="term__line term__line--body">    9 × locator resolved to &lt;div id="flights"&gt;…&lt;/div&gt;</span>
+<span class="term__line term__line--body">      - unexpected value "沒有符合「不存在」的離境航班。"</span>
+<span class="term__line term__line--error">    &gt; 30 |   await expect(flights).toContainText('沒有符合的航班');</span>
+<span class="term__line term__line--error">  1 failed</span>
+<span class="term__line term__line--body">    [chromium] › tests/kinmen-trip.spec.js:20:1 › 搜尋航班號會篩選目前的清單</span>
+<span class="term__line term__line--got">  5 passed (7.8s)</span>
+
+<span class="term__line term__line--note">改的那一行，kinmen-trip.spec.js</span>
+<span class="term__line term__line--error">- await expect(flights).toContainText('沒有符合的航班');</span>
+<span class="term__line term__line--got">+ await expect(flights).toContainText('沒有符合「不存在」的離境航班');</span></pre>
+        </figure>
+      </div>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw5.html">上一份：hw5 Docker 課堂留言板</a>
+      <a href="hw7.html">下一份：hw7 金門空品看板</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/main/docs">_se 的 docs 資料夾</a>。測試輸出是 12 月 11 日在本機實際跑出來的。</p>
+  </footer>
+
+  <script type="module" src="../js/terminal.js"></script>
+</body>
+</html>

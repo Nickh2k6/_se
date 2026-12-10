@@ -1,4 +1,4 @@
-// hw4 commit graph: show the commits one step at a time; with no JS, the final full picture stays visible
+// hw4 提交圖：一步一步顯示提交；沒有 JS 時維持最後的完整樣子
 const figure = document.querySelector('[data-gitgraph]');
 if (figure) startGraph(figure);
 
@@ -12,12 +12,12 @@ function startGraph(figure) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const last = steps.length - 1;
 
-  // Read the "0-6" range in data-show
+  // 讀 data-show 的範圍，例如 0-6
   const shown = [...figure.querySelectorAll('[data-show]')].map((el) => {
     const [from, to] = el.dataset.show.split('-').map(Number);
     return { el, from, to };
   });
-  // Read data-moves "0:120,62 3:260,142": from step 0 at (120,62), from step 3 at (260,142)
+  // 讀 data-moves，例如 0:120,62 3:260,142：第 0 步起在 (120,62)，第 3 步起在 (260,142)
   const movers = [...figure.querySelectorAll('[data-moves]')].map((el) => ({
     el,
     moves: el.dataset.moves.split(' ').map((part) => {
@@ -29,7 +29,7 @@ function startGraph(figure) {
 
   let current = last;
 
-  // ---------- Draw one step: show what should appear, put the branch tags in place ----------
+  // ---------- 畫出某一步：顯示該出現的東西，把分支標籤放到位置 ----------
   function show(step) {
     current = step;
     for (const { el, from, to } of shown) el.classList.toggle('is-hidden', step < from || step > to);
@@ -43,7 +43,7 @@ function startGraph(figure) {
     next.disabled = step === last;
   }
 
-  // ---------- Autoplay: advance one step every 2.2 seconds, stop at the end ----------
+  // ---------- 自動播放：每 2.2 秒前進一步，到最後一步就停 ----------
   let timer = null;
   const stop = () => {
     clearInterval(timer);
@@ -68,7 +68,7 @@ function startGraph(figure) {
   controls.hidden = false;
   figure.classList.add('is-stepped');
 
-  // Reduced motion: show the final picture, let the visitor press "next"; otherwise autoplay from step 1 the first time it's scrolled into view
+  // 減少動態效果時直接顯示完整的圖；否則第一次捲到時從第 1 步自動播放
   if (calm.matches) {
     show(last);
     return;

@@ -1,5 +1,5 @@
-// hw5 architecture diagram: "post a message" moves a dot along the arrows; "rebuild containers" shows containers removed while the volume stays
-// Note: SVG elements have no .hidden property, so the hidden attribute is toggled directly
+// hw5 架構圖：「送出一則留言」讓小點沿著箭頭走；「重建容器」顯示容器被移除、volume 留下
+// 注意：SVG 元素沒有 .hidden 屬性，所以直接切換 hidden 這個 attribute
 const figure = document.querySelector('[data-arch]');
 if (figure) startArch(figure);
 
@@ -13,7 +13,7 @@ function startArch(figure) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, calm.matches ? Math.min(ms, 900) : ms));
 
-  // The dot's position on each node (box centre)
+  // 小點停在每個方塊的中心
   const spot = { browser: [66, 134], nginx: [236, 134], api: [406, 134], db: [576, 134], volume: [576, 278] };
   const moveTo = (name) => {
     const [x, y] = spot[name];
@@ -23,7 +23,7 @@ function startArch(figure) {
     figure.querySelectorAll('[data-node]').forEach((n) => n.classList.toggle('is-active', n.dataset.node === name));
   };
 
-  // ---------- One message: browser → Nginx → Python → PostgreSQL → volume, then back ----------
+  // ---------- 一則留言：瀏覽器 → Nginx → Python → PostgreSQL → volume，再回來 ----------
   const SEND = [
     ['browser', '瀏覽器送出 POST /api/messages 到 127.0.0.1:8080，也就是 Nginx。'],
     ['nginx', 'Nginx 看到路徑開頭是 /api/，透過 web 網路轉給 api:8000。'],
@@ -60,7 +60,7 @@ function startArch(figure) {
     lock(false);
   }
 
-  // ---------- Rebuild: down removes the three containers, up brings new ones back with the same volume ----------
+  // ---------- 重建：down 移除三個容器，up 用同一個 volume 啟動新的 ----------
   async function rebuild() {
     if (busy) return;
     lock(true);
