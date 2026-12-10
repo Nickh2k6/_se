@@ -424,9 +424,14 @@ def analyze(dep, arr, obs, alerts, now):
         reasons.append(f"今天已有 {cancelled} 班離境航班取消")
     if arr_cancelled:
         reasons.append(f"{arr_cancelled} 班飛往金門的航班取消（飛機沒來，回程也會受影響）")
+    if cancelled:  # 有取消時說明其他班的情況，避免誤以為整座機場都停飛
+        remaining = sum(1 for f in todays if f["status"] not in ("cancelled", "done"))
+        reasons.append(f"其餘 {remaining} 班離境航班目前未取消，各班狀態請看下方航班表" if remaining
+                       else "今天剩下的離境航班都已取消")
 
+    # 紅燈標題寫出實際取消幾班，不寫「停飛中」，以免誤以為所有航班都停飛
     if cancelled >= 2 or (cancelled and low_vis):
-        level, title = "red", "停飛中"
+        level, title = "red", f"已有 {cancelled} 班取消"
     elif low_vis or alerts or cancelled or arr_cancelled:
         level, title = "orange", "可能停飛"
     elif poor_vis:
@@ -444,7 +449,7 @@ def analyze(dep, arr, obs, alerts, now):
         "orange": ["盡快聯繫航空公司確認，或先登記後面航班的候補。",
                    "若有台胞證，可評估小三通到廈門再飛臺灣的替代路線。",
                    "隨時留意下方航班狀態變化。"],
-        "red": ["已有多班取消：立刻向航空公司辦理改票或候補，霧散後通常會加開班次。",
+        "red": ["已有航班取消：立刻向航空公司辦理改票或候補，霧散後通常會加開班次。",
                 "趕時間的話可考慮小三通（水頭碼頭 → 廈門五通）再從廈門轉機飛臺灣，需台胞證。",
                 "下方有前往水頭碼頭、機場的公車資訊。"],
     }[level]
