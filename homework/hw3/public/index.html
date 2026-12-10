@@ -371,6 +371,7 @@ const isNarrow = () => window.innerWidth <= 900;
 
 // ---------- 載入資料 ----------
 async function load() {
+  dropFailed();
   fetch("/api/alternatives").then((r) => r.json()).then((alt) => {
     lastAlt = alt; drawMapAlt(); drawMapFlights();
     if (!plan) renderPanel();  // 航班列表上的「降落後怎麼走」要等機場設定載入後才知道能不能顯示
@@ -384,6 +385,13 @@ async function load() {
     checkTracked();
   } catch (e) {
     showBanner("無法取得資料：" + e.message);
+  }
+}
+
+// 清掉上次查詢失敗的定期班表、小三通船班；下次畫面需要時會自動重查（成功的不動）
+function dropFailed() {
+  for (const cache of [sched, ferryShips]) {
+    for (const day of Object.keys(cache)) if (cache[day].error) delete cache[day];
   }
 }
 
@@ -918,14 +926,15 @@ function slotLabel(start) {
   return day === "今天" && part === "晚上" ? "今晚" : day + part;
 }
 
-function findFlight(no) {
+// 用航班號在今天的即時班表裡找（★ 追蹤用；名稱不能和下面的 findFlight 重複，否則會被蓋掉）
+function findTodayFlight(no) {
   return state.departures.find((f) => f.flight === no) || state.arrivals.find((f) => f.flight === no);
 }
 
 function renderTracked() {
   $("trackWrap").style.display = tracked.length ? "" : "none";
   $("track").innerHTML = tracked.map((no) => {
-    const f = findFlight(no);
+    const f = findTodayFlight(no);
     if (!f) return `<div class="chip"><b>${esc(no)}</b><div class="muted">今天的航班表裡找不到這班</div></div>`;
     const route = state.departures.includes(f) ? `金門 → ${f.airport_name}` : `${f.airport_name} → 金門`;
     return `<div class="chip"><b>${esc(no)}</b> ${statusBadge(f)}${fullBadge(f)}<div class="muted">${esc(route)}　預定 ${esc(f.scheduled)}${f.actual ? "　實際 " + esc(f.actual) : ""}</div></div>`;
@@ -936,7 +945,7 @@ function checkTracked() {
   // 追蹤的航班狀態改變時通知
   const changes = [];
   for (const no of tracked) {
-    const f = findFlight(no);
+    const f = findTodayFlight(no);
     if (!f) continue;
     const prev = lastStatus[no];
     if (prev && prev !== f.remark) changes.push(`${no}：${prev} → ${f.remark}`);
@@ -1888,6 +1897,7 @@ function goOptions(day, route) {
   const taxi = pierTaxi(route);
   const flights = flightsOn(day, "arrivals");
   if (!flights || flights.error) return flights;
+  const now = twNow();
   return flights.filter((f) => f.airport === ferry.from).map((f) => {
     const land = addMinutes(f.date, f.actual || f.estimated || f.scheduled, 0);
     // 起飛時間：定期班表有寫就用；今天的即時資料沒有，用「抵達－飛行時間」推估（畫面上標「約」）
@@ -1898,7 +1908,8 @@ function goOptions(day, route) {
     const ship = f.status === "cancelled" ? null : route.outbound.find((s) => `${day}T${s.time}` >= need);
     const sail = ship ? `${day}T${ship.time}` : null;
     const arrive = sail ? addMinutes(day, ship.time, route.crossing_min) : null;
-    return { f, takeoff, land, out, atPier, ship, sail, arrive, wait: sail ? minsBetween(atPier, sail) : null };
+    // late：飛機已經起飛（查今天時），人還在臺灣就搭不上了
+    return { f, takeoff, land, out, atPier, ship, sail, arrive, wait: sail ? minsBetween(atPier, sail) : null, late: takeoff < now };
   });
 }
 
@@ -1909,6 +1920,7 @@ function backOptions(day, route) {
   const flights = flightsOn(day, "departures");
   if (!flights || flights.error) return flights;
   const mine = flights.filter((f) => f.airport === ferry.backTo && f.status !== "cancelled");
+  const now = twNow();
   return route.inbound.map((s) => {
     const sail = `${day}T${s.time}`;
     const reach = addMinutes(day, s.time, route.crossing_min);                     // 船到水頭
@@ -1918,7 +1930,8 @@ function backOptions(day, route) {
     const f = mine.find((x) => `${x.date}T${x.estimated || x.scheduled}` >= need);
     const takeoff = f ? `${f.date}T${f.estimated || f.scheduled}` : null;
     const land = !f ? null : f.other_time && !f.estimated ? `${f.date}T${f.other_time}` : addMinutes(f.date, f.estimated || f.scheduled, ap.flight_min);
-    return { s, sail, reach, cleared, atAirport, f, takeoff, land, wait: f ? minsBetween(atAirport, takeoff) : null };
+    // late：這班船已經開走（查今天時）
+    return { s, sail, reach, cleared, atAirport, f, takeoff, land, wait: f ? minsBetween(atAirport, takeoff) : null, late: sail < now };
   });
 }
 
@@ -1981,19 +1994,22 @@ function ferryGoHtml() {
   if (!opts) return h + `<p class="muted">載入航班中…</p></div>`;
   if (opts.error) return h + `<p class="alert">${esc(opts.error)}</p></div>`;
   if (!opts.length) return h + `<p class="alert">這天沒有${esc(ap.name)}飛金門的航班。</p></div>`;
-  // 推薦：最早到對岸的；同一班船的話，選最晚起飛的（少等一點）
-  const ok = opts.filter((o) => o.ship);
+  // 推薦：最早到對岸的；同一班船的話，選最晚起飛的（少等一點）；已經起飛的不算
+  const usable = (o) => o.ship && !o.late;
+  const ok = opts.filter(usable);
   const best = ok.slice().sort((a, b) => a.arrive.localeCompare(b.arrive) || b.land.localeCompare(a.land))[0];
-  if (F.goPick == null || !opts[F.goPick]) F.goPick = best ? opts.indexOf(best) : 0;
+  // 還沒選、選的不見了、或選的已經起飛（而且還有別班可搭）時，改選推薦的那班
+  if (F.goPick == null || !opts[F.goPick] || (opts[F.goPick].late && best)) F.goPick = best ? opts.indexOf(best) : 0;
   h += `<div class="muted">選一班飛機，看接得上哪班船（${ok.length}／${opts.length} 班接得上）：</div>`;
-  const goCard = (o, i) => `<div class="opt ${i === F.goPick ? "on" : ""} ${o.ship ? "" : "miss"}" data-fgo="${i}">
+  const goCard = (o, i) => `<div class="opt ${i === F.goPick ? "on" : ""} ${usable(o) ? "" : "miss"}" data-fgo="${i}">
       <b>${esc(o.f.flight)}　${o.f.other_time ? "" : "約 "}${T(o.takeoff)} 起飛 → ${T(o.land)} 到金門</b>${o === best ? `　<span class="best">⭐ 最快到${F.route === "KMXM" ? "廈門" : "泉州"}</span>` : ""}
       <div class="muted">${o.f.status === "cancelled" ? "這班已取消"
+        : o.late ? "這班已經起飛，來不及搭"
         : o.ship ? `約 ${T(o.atPier)} 到碼頭 → 搭 <b>${o.ship.time} ${esc(o.ship.ship)}</b>（到碼頭後 ${o.wait} 分開船）→ ${T(o.arrive)} 到對岸`
         : `約 ${T(o.atPier)} 才到碼頭，趕不上當天最後一班船（${route.outbound.length ? route.outbound[route.outbound.length - 1].time : "—"}）`}</div></div>`;
-  h += foldMissed(opts, (o) => o.ship, goCard, "班飛機接不上船（太晚到或已取消）");
+  h += foldMissed(opts, usable, goCard, "班飛機接不上船（已起飛、太晚到或已取消）");
   const o = opts[F.goPick];
-  if (o && o.ship) h += goSteps(o, route);
+  if (o && usable(o)) h += goSteps(o, route);
   return h + `</div>`;
 }
 
@@ -2023,18 +2039,20 @@ function ferryBackHtml() {
   if (!opts) return h + `<p class="muted">載入航班中…</p></div>`;
   if (opts.error) return h + `<p class="alert">${esc(opts.error)}</p></div>`;
   if (!opts.length) return h + `<p class="alert">這天沒有回金門的船班。</p></div>`;
-  const ok = opts.filter((o) => o.f);
-  // 推薦：最早回到臺灣的；同一班飛機的話，選最晚開的船（在對岸多待一點）
+  // 推薦：最早回到臺灣的；同一班飛機的話，選最晚開的船（在對岸多待一點）；已經開走的船不算
+  const usable = (o) => o.f && !o.late;
+  const ok = opts.filter(usable);
   const best = ok.slice().sort((a, b) => a.land.localeCompare(b.land) || b.sail.localeCompare(a.sail))[0];
-  if (F.backPick == null || !opts[F.backPick]) F.backPick = best ? opts.indexOf(best) : 0;
+  // 還沒選、選的不見了、或選的船已經開走（而且還有別班可搭）時，改選推薦的那班
+  if (F.backPick == null || !opts[F.backPick] || (opts[F.backPick].late && best)) F.backPick = best ? opts.indexOf(best) : 0;
   h += `<div class="muted">選一班回金門的船（${esc(route.port.name)}開船時間），看接得上哪班飛機（${ok.length}／${opts.length} 班接得上）：</div>`;
-  const backCard = (o, i) => `<div class="opt ${i === F.backPick ? "on" : ""} ${o.f ? "" : "miss"}" data-fback="${i}">
+  const backCard = (o, i) => `<div class="opt ${i === F.backPick ? "on" : ""} ${usable(o) ? "" : "miss"}" data-fback="${i}">
       <b>${o.s.time} ${esc(o.s.ship)} 開船 → ${T(o.reach)} 到金門</b>${o === best ? `　<span class="best">⭐ 最快回到臺灣</span>` : ""}
-      <div class="muted">${o.f ? `約 ${T(o.atAirport)} 到機場 → 搭 <b>${esc(o.f.flight)} ${T(o.takeoff)}</b>（到機場後 ${o.wait} 分起飛）→ ${o.f.other_time ? "" : "約 "}${T(o.land)} 到${esc(ap.name.replace("機場", ""))}`
+      <div class="muted">${o.late ? "這班船已經開走" : o.f ? `約 ${T(o.atAirport)} 到機場 → 搭 <b>${esc(o.f.flight)} ${T(o.takeoff)}</b>（到機場後 ${o.wait} 分起飛）→ ${o.f.other_time ? "" : "約 "}${T(o.land)} 到${esc(ap.name.replace("機場", ""))}`
         : `約 ${T(o.atAirport)} 到機場，當天已經沒有飛${esc(ap.name.replace("機場", ""))}的班機`}</div></div>`;
-  h += foldMissed(opts, (o) => o.f, backCard, "班船回來後接不上飛機");
+  h += foldMissed(opts, usable, backCard, "班船已開走或回來後接不上飛機");
   const o = opts[F.backPick];
-  if (o && o.f) h += backSteps(o, route);
+  if (o && usable(o)) h += backSteps(o, route);
   return h + `</div>`;
 }
 
@@ -2085,21 +2103,28 @@ function localGoHtml(day, route) {
 
 // 回程：當天每班回金門的船，算出幾點下船、通關完
 function localBackOptions(day, route) {
+  const now = twNow();
   return route.inbound.map((s) => {
     const reach = addMinutes(day, s.time, route.crossing_min);
-    return { s, sail: `${day}T${s.time}`, reach, cleared: addMinutes(reach.slice(0, 10), T(reach), CLEAR_MIN) };
+    const sail = `${day}T${s.time}`;
+    // late：這班船已經開走（查今天時）
+    return { s, sail, reach, cleared: addMinutes(reach.slice(0, 10), T(reach), CLEAR_MIN), late: sail < now };
   });
 }
 
 function localBackHtml(day, route) {
   const F = ferry, opts = localBackOptions(day, route);
   if (!opts.length) return `<p class="alert">這天沒有回金門的船班。</p>`;
-  if (F.backPick == null || !opts[F.backPick]) F.backPick = 0;
-  let h = `<div class="muted">選一班回金門的船（${esc(route.port.name)}開船時間）：</div>`;
-  h += opts.map((o, i) => `<div class="opt ${i === F.backPick ? "on" : ""}" data-fback="${i}">
+  if (F.backPick == null || !opts[F.backPick] || (opts[F.backPick].late && opts.some((o) => !o.late))) {
+    F.backPick = Math.max(0, opts.findIndex((o) => !o.late));  // 預設：還沒開走的第一班
+  }
+  const card = (o, i) => `<div class="opt ${i === F.backPick ? "on" : ""} ${o.late ? "miss" : ""}" data-fback="${i}">
       <b>${o.s.time} ${esc(o.s.ship)} 開船 → ${T(o.reach)} 到金門</b>
-      <div class="muted">入境、領完行李約 ${T(o.cleared)}</div></div>`).join("");
+      <div class="muted">${o.late ? "這班船已經開走" : `入境、領完行李約 ${T(o.cleared)}`}</div></div>`;
+  let h = `<div class="muted">選一班回金門的船（${esc(route.port.name)}開船時間，${opts.filter((o) => !o.late).length}／${opts.length} 班還沒開）：</div>`;
+  h += foldMissed(opts, (o) => !o.late, card, "班今天已經開走");
   const o = opts[F.backPick];
+  if (o.late) return h;  // 選到已開走的船就不列步驟
   h += `<ul class="steps">
     <li class="ride" style="border-left-color:#0d9488"><span class="ic">⛴️</span><b>${o.s.time} ${esc(o.s.ship)}</b> 從${esc(route.port.name)}開船（航程約 ${route.crossing_min} 分）</li>
     <li><span class="ic">🛂</span>${T(o.reach)} 抵達${esc(route.pier.name)}，入境、領行李約 ${CLEAR_MIN} 分</li>
@@ -2865,7 +2890,7 @@ $("panel").addEventListener("click", (e) => {
   if (!no) return;
   tracked = tracked.includes(no) ? tracked.filter((x) => x !== no) : [...tracked, no];
   localStorage.setItem("tracked", JSON.stringify(tracked));
-  const f = findFlight(no);
+  const f = findTodayFlight(no);
   if (f) { lastStatus[no] = f.remark; localStorage.setItem("lastStatus", JSON.stringify(lastStatus)); }
   renderPanel();
 });
