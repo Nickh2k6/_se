@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw9 AI Agent 入門書：從呼叫 API 寫到自己的 Agent｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw9 用 AI 寫一本給初學者的技術書：從第一次呼叫 Gemini API，一層一層加上記憶、JSON 輸出、工具，最後寫出自己的 Agent。整本書可以在網站上直接讀。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--book">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw9">hw9 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，書裡的「五層樓」圖在右，每一層連到對應的章 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>從呼叫 API，</span><br><span>寫到自己的 Agent</span></h1>
+        <p class="hero__lede">給初學者的入門書，<br>程式全部在 Colab 跑。</p>
+        <p class="hw-meta">hw9，12 章加 4 個附錄，<span class="figure">12,914</span> 行，範例用 Gemini</p>
+        <div class="hero__actions">
+          <a class="btn" href="../read.html?book=hw9&amp;ch=ch00">從第 0 章開始讀</a>
+          <a class="btn btn--quiet" href="https://colab.research.google.com/drive/1lwzSNVTYzJp1NysB0KAYrMXZ_bd6J56a?usp=sharing">看 Colab 實作筆記</a>
+        </div>
+      </div>
+
+      <figure class="floors" data-floors>
+        <ol class="floors__list">
+          <li class="floor floor--roof" style="--i: 6"><a href="../read.html?book=hw9&amp;ch=ch11"><span class="floor__ch">第 11 章</span><span class="floor__name">頂樓往下看：框架</span><span class="floor__does">LangChain 這些框架幫你蓋好了哪幾層</span></a></li>
+          <li class="floor" style="--i: 5"><a href="../read.html?book=hw9&amp;ch=ch07"><span class="floor__ch">第 7 到 10 章</span><span class="floor__name">第 5 層：Agent 迴圈</span><span class="floor__does">自己決定做幾步，再加上可靠、安全、記憶</span></a></li>
+          <li class="floor" style="--i: 4"><a href="../read.html?book=hw9&amp;ch=ch05"><span class="floor__ch">第 5 到 6 章</span><span class="floor__name">第 4 層：工具呼叫</span><span class="floor__does">能指定程式去做事</span></a></li>
+          <li class="floor" style="--i: 3"><a href="../read.html?book=hw9&amp;ch=ch04"><span class="floor__ch">第 4 章</span><span class="floor__name">第 3 層：結構化輸出</span><span class="floor__does">回答能被程式讀懂</span></a></li>
+          <li class="floor" style="--i: 2"><a href="../read.html?book=hw9&amp;ch=ch03"><span class="floor__ch">第 3 章</span><span class="floor__name">第 2 層：對話記憶</span><span class="floor__does">記得前面說過什麼</span></a></li>
+          <li class="floor" style="--i: 1"><a href="../read.html?book=hw9&amp;ch=ch02"><span class="floor__ch">第 2 章</span><span class="floor__name">第 1 層：呼叫模型</span><span class="floor__does">能和模型說話</span></a></li>
+          <li class="floor floor--ground" style="--i: 0"><a href="../read.html?book=hw9&amp;ch=ch01"><span class="floor__ch">第 1 章</span><span class="floor__name">地基：LLM 是什麼</span><span class="floor__does">它會什麼、不會什麼</span></a></li>
+        </ol>
+        <figcaption class="floors__caption">書裡第 0 章的圖：每一層都是因為下面那層不夠用，才長出來的。點一層，跳到那一章。</figcaption>
+      </figure>
+    </section>
+
+    <!-- 全書目錄，每一章連到閱讀器 -->
+    <section class="hw-section container" id="toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">全書目錄</h2>
+      <p class="hw-section__lede">要照順序讀，後面的程式是接著前面的繼續改。</p>
+      <ol class="book-toc">
+        <li><a href="../read.html?book=hw9&amp;ch=ch00"><span class="book-toc__label">第 0 章</span><span class="book-toc__title">寫在開始之前</span><span class="book-toc__blurb">這本書會帶你做出什麼、該怎麼讀，以及動手前要準備的環境。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch01"><span class="book-toc__label">第 1 章</span><span class="book-toc__title">LLM 是什麼</span><span class="book-toc__blurb">用「超強的文字接龍」理解大型語言模型，知道它為什麼會一本正經地亂講。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch02"><span class="book-toc__label">第 2 章</span><span class="book-toc__title">第一次呼叫 API</span><span class="book-toc__blurb">先看懂原始的 JSON，再換成官方 SDK，做出第一個 <code>call_llm()</code>。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch03"><span class="book-toc__label">第 3 章</span><span class="book-toc__title">讓它記得你</span><span class="book-toc__blurb">模型不會記得上一句話，所以自己用 list 把對話存起來。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch04"><span class="book-toc__label">第 4 章</span><span class="book-toc__title">控制輸出</span><span class="book-toc__blurb">規定角色與規則，讓模型照固定格式回答，並寫出假的模型。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch05"><span class="book-toc__label">第 5 章</span><span class="book-toc__title">讓 LLM 使用工具（上）手刻版</span><span class="book-toc__blurb">模型只說要用哪個工具，真正執行的是你的程式。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch06"><span class="book-toc__label">第 6 章</span><span class="book-toc__title">讓 LLM 使用工具（下）原生版</span><span class="book-toc__blurb">改用 Gemini 內建的工具呼叫，和手刻版逐項對照。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch07"><span class="book-toc__label">第 7 章</span><span class="book-toc__title">Agent 誕生</span><span class="book-toc__blurb">Agent 就是模型加工具加迴圈，寫出第一版 <code>run_agent()</code>。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch08"><span class="book-toc__label">第 8 章</span><span class="book-toc__title">讓 Agent 更可靠</span><span class="book-toc__blurb">工具會出錯、模型會繞圈圈，要能自我修正，也知道什麼時候該停。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch09"><span class="book-toc__label">第 9 章</span><span class="book-toc__title">讓 Agent 更安全</span><span class="book-toc__blurb">危險的動作要人來點頭，外部內容不能盲目相信。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch10"><span class="book-toc__label">第 10 章</span><span class="book-toc__title">記憶與知識（進階）</span><span class="book-toc__blurb">記得跨對話的事，也能查它原本不知道的校園資料。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=ch11"><span class="book-toc__label">第 11 章</span><span class="book-toc__title">回頭看框架</span><span class="book-toc__blurb">畫出完整的層級圖，看懂框架幫你包裝了哪些東西。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=appendix-a"><span class="book-toc__label">附錄 A</span><span class="book-toc__title">名詞小辭典</span><span class="book-toc__blurb">全書的專有名詞，依章節排列，附英文和白話解釋。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=appendix-b"><span class="book-toc__label">附錄 B</span><span class="book-toc__title">常見錯誤與排除</span><span class="book-toc__blurb">金鑰錯誤、超過次數、回答格式解析失敗、無限迴圈。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=appendix-c"><span class="book-toc__label">附錄 C</span><span class="book-toc__title">完整程式碼</span><span class="book-toc__blurb">最終版「校園小助理 Agent」，可以整段貼進 Colab 執行。</span></a></li>
+        <li><a href="../read.html?book=hw9&amp;ch=appendix-d"><span class="book-toc__label">附錄 D</span><span class="book-toc__title">各章練習題解答</span><span class="book-toc__blurb">第 0 到 11 章練習題的解答。</span></a></li>
+      </ol>
+    </section>
+
+    <!-- 每章的固定格式：換一層底色 -->
+    <section class="hw-band" id="format" aria-labelledby="format-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="format-title">每一章，<br>都是同一個順序</h2>
+          <p class="hw-section__lede">先講結論，再講卡在哪裡，最後才是程式。</p>
+          <p>第 4 到 10 章沒有金鑰也能跑：書裡寫了一個假的 LLM，輸入輸出的格式和真的一樣。</p>
+        </div>
+        <dl class="levels">
+          <div class="levels__row"><dt class="levels__name">【本章重點】</dt><dd>先講結論，兩三句話。</dd></div>
+          <div class="levels__row"><dt class="levels__name">【為什麼需要這一章】</dt><dd>上一章的做法卡在哪裡。</dd></div>
+          <div class="levels__row"><dt class="levels__name">【觀念解說】</dt><dd>白話、比喻和圖。</dd></div>
+          <div class="levels__row"><dt class="levels__name">【動手做】</dt><dd>程式碼、逐段解說和預期輸出。</dd></div>
+          <div class="levels__row"><dt class="levels__name">【常見錯誤】</dt><dd>最容易踩的坑。</dd></div>
+          <div class="levels__row"><dt class="levels__name">【本章小結】和【練習題】</dt><dd>三到五點重點，兩三題練習，解答在附錄 D。</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw8.html">上一份：hw8 kinmen-aqi 套件</a>
+      <a href="hw10.html">下一份：hw10 Lean 證明導讀</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/codex/pages/docs">_se 的 docs 資料夾</a>。閱讀器直接讀 GitHub 上的 Markdown 檔，書改了推上去，這裡就跟著變。</p>
+  </footer>
+
+  <script type="module" src="../js/floors.js"></script>
+</body>
+</html>

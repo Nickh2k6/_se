@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw7 金門空品看板：預報準不準，每天記下來｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw7 架在 Cloudflare Workers 上，每小時記錄金門測站的 AQI 和環境部預報，長期統計預報準不準，並拿自己訓練的模型一起比較。這一頁的 72 小時色帶直接讀看板的 API。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--web">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw7">hw7 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，即時讀取的 72 小時色帶在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>預報準不準，</span><br><span>每天記下來</span></h1>
+        <p class="hero__lede">每小時記下金門的空氣和預報，<br>再拿我的模型一起比。</p>
+        <p class="hw-meta">hw7，11 月 6 日上線，跑在 Cloudflare Workers，每小時自動更新</p>
+        <div class="hero__actions">
+          <a class="btn" href="https://kinmen-aqi.nickh2k6.workers.dev">打開看板</a>
+          <a class="btn btn--quiet" href="#accuracy">看預報準不準</a>
+        </div>
+      </div>
+
+      <figure class="ribbon" data-ribbon>
+        <!-- 沒有 JS 或讀不到 API 時顯示看板截圖；讀到資料後由 ribbon.js 換成即時色帶 -->
+        <div class="ribbon__fallback" data-ribbon-fallback>
+          <img src="../images/hw7/board.jpg" width="1280" height="800" alt="金門空品看板的第一屏：左上是現在的 AQI 32、良好，下面是過去 72 小時的長條色帶，大多是綠色的良好，12 月 9 日有兩小時是黃色的普通。">
+        </div>
+        <div class="ribbon__live" data-ribbon-live hidden>
+          <p class="ribbon__title">金門測站，過去 72 小時的 AQI</p>
+          <svg class="ribbon__svg" data-ribbon-svg role="img" aria-labelledby="ribbon-summary" tabindex="0"></svg>
+          <ul class="ribbon__legend" aria-label="AQI 等級">
+            <li><span class="ribbon__swatch ribbon__swatch--good"></span>良好</li>
+            <li><span class="ribbon__swatch ribbon__swatch--moderate"></span>普通</li>
+            <li><span class="ribbon__swatch ribbon__swatch--usg"></span>對敏感族群不健康</li>
+            <li><span class="ribbon__swatch ribbon__swatch--unhealthy"></span>對所有族群不健康</li>
+            <li><span class="ribbon__swatch ribbon__swatch--very"></span>非常不健康</li>
+            <li><span class="ribbon__swatch ribbon__swatch--hazard"></span>危害</li>
+            <li><span class="ribbon__swatch ribbon__swatch--none"></span>缺資料</li>
+          </ul>
+        </div>
+        <figcaption class="ribbon__caption">
+          <p class="ribbon__readout" data-ribbon-readout aria-live="polite">這是 12 月 11 日凌晨的看板截圖。</p>
+          <p class="ribbon__summary" id="ribbon-summary" data-ribbon-summary>線上的看板每小時更新一次。</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 四種預測的準確度比較，數字取自 README 的結果表 -->
+    <section class="hw-section container" id="accuracy" aria-labelledby="accuracy-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="accuracy-title">四種預測，<br>同一把尺</h2>
+          <p class="hw-section__lede">大家都只用前一天下午 4 點半以前知道的資料，比的是同樣的 615 天。</p>
+          <p>「模型＋預報」把環境部的預報也當成輸入，平均誤差最小。遇到 AQI 一天變動 30 以上的日子，還是環境部預報略好。</p>
+        </div>
+        <figure class="acc" data-acc>
+          <div class="acc__tabs" data-acc-tabs role="tablist" aria-label="選一個指標" hidden>
+            <button type="button" class="term__pick" role="tab" data-metric="mae" aria-selected="true">平均誤差</button>
+            <button type="button" class="term__pick" role="tab" data-metric="rmse" aria-selected="false">RMSE</button>
+            <button type="button" class="term__pick" role="tab" data-metric="level" aria-selected="false">等級猜對</button>
+            <button type="button" class="term__pick" role="tab" data-metric="bigmae" aria-selected="false">變動日誤差</button>
+            <button type="button" class="term__pick" role="tab" data-metric="dir" aria-selected="false">漲跌方向猜對</button>
+          </div>
+          <p class="acc__explain" data-acc-explain aria-live="polite">平均誤差：平均每天差了幾點，越短越好。</p>
+          <ol class="acc__rows" data-acc-rows>
+            <li class="acc__row acc__row--mine" data-mae="15.7" data-rmse="20.7" data-level="69" data-bigmae="27.0" data-dir="91">
+              <span class="acc__name">模型＋預報</span>
+              <span class="acc__track"><span class="acc__bar" style="--w: 0.311"></span></span>
+              <span class="acc__value" data-acc-value>15.7 <em class="acc__best">最好</em></span>
+            </li>
+            <li class="acc__row acc__row--ref" data-mae="16.9" data-rmse="21.6" data-level="72" data-bigmae="26.0" data-dir="92">
+              <span class="acc__name">環境部預報</span>
+              <span class="acc__track"><span class="acc__bar" style="--w: 0.335"></span></span>
+              <span class="acc__value" data-acc-value>16.9</span>
+            </li>
+            <li class="acc__row acc__row--mine" data-mae="18.6" data-rmse="25.0" data-level="65" data-bigmae="36.6" data-dir="76">
+              <span class="acc__name">我的模型</span>
+              <span class="acc__track"><span class="acc__bar" style="--w: 0.369"></span></span>
+              <span class="acc__value" data-acc-value>18.6</span>
+            </li>
+            <li class="acc__row acc__row--ref" data-mae="20.0" data-rmse="28.0" data-level="62" data-bigmae="50.4" data-dir="0">
+              <span class="acc__name">明天＝今天</span>
+              <span class="acc__track"><span class="acc__bar" style="--w: 0.397"></span></span>
+              <span class="acc__value" data-acc-value>20.0</span>
+            </li>
+          </ol>
+          <ul class="acc__key" aria-label="圖例">
+            <li><span class="acc__swatch acc__swatch--mine"></span>我訓練的模型</li>
+            <li><span class="acc__swatch acc__swatch--ref"></span>拿來對照的</li>
+          </ul>
+          <figcaption class="acc__caption">測試期 2025-01-01 到 2026-11-05，共 615 天，其中大幅變動日 138 天。「明天＝今天」是最簡單的猜法，打不贏它的預測就沒有用。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 自動化流程：換一層底色 -->
+    <section class="hw-band" id="pipeline" aria-labelledby="pipeline-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="pipeline-title">沒人顧，<br>也會自己跑</h2>
+          <p class="hw-section__lede">不用自己架伺服器，排程和網站是同一支 Worker 程式。</p>
+        </div>
+        <ol class="steps">
+          <li class="step"><div><h3>每小時第 20 分去抓資料</h3><p>即時 AQI、官方日 AQI、空品預報分開抓，一個失敗不影響另外兩個，失敗原因記在 <code>fetch_log</code>。</p></div></li>
+          <li class="step"><div><h3>每一版預報都留著</h3><p>存進 Cloudflare 的 D1 資料庫。環境部的平台只給現在的值，存下來才算得出事後的誤差。</p></div></li>
+          <li class="step"><div><h3>每天 16:40 跑模型</h3><p>Worker 跑不了 Python 和 scikit-learn，所以交給 GitHub Actions 預測明天，再用 <code>POST /api/predictions</code> 上傳。</p></div></li>
+          <li class="step"><div><h3>網頁讀公開的 API</h3><p>看板讀 <code>/api/latest</code>、<code>/api/hourly</code>、<code>/api/daily</code>。這一頁最上面的色帶也是這樣讀來的。</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 踩過的坑 -->
+    <section class="hw-section container" id="lessons" aria-labelledby="lessons-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="lessons-title">串環境部資料時<br>踩過的坑</h2>
+          <p class="hw-section__lede">完整清單寫在作業說明裡，這裡挑三個。</p>
+        </div>
+        <ol class="steps">
+          <li class="step"><div><h3>不指定排序，分頁會重複也會漏</h3><p>環境部的 API 預設不排序。現在一律加上依時間排序，翻到最後一頁，存檔時再依日期去重。</p></div></li>
+          <li class="step"><div><h3>Python 的預設身分被擋</h3><p>用 <code>urllib</code> 上傳預測時，Cloudflare 看到預設的 User-Agent 就回 403，請求根本到不了 Worker。上傳程式都自己設定 User-Agent。</p></div></li>
+          <li class="step"><div><h3>16:40 的排程，半夜才跑</h3><p>GitHub 的排程常延遲 8 到 12 小時。程式不看現在幾點，而是找最近一次已過 16:00 的日子，用那天的資料預測隔天。</p></div></li>
+        </ol>
+      </div>
+      <p class="hw-aside">同一份作業也把 <a href="hw3.html">hw3 金門交通助手</a>部署到 Cloudflare，<a href="https://kinmen-trip.nickh2k6.workers.dev">線上版在這裡</a>。</p>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw6.html">上一份：hw6 hw3 的三層測試</a>
+      <a href="hw8.html">下一份：hw8 kinmen-aqi 套件</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/codex/pages/docs">_se 的 docs 資料夾</a>。準確度數字取自 hw7 的 README，網站和期中報告 notebook 算出的結果逐項相同。</p>
+  </footer>
+
+  <script type="module" src="../js/ribbon.js"></script>
+  <script type="module" src="../js/accuracy.js"></script>
+</body>
+</html>

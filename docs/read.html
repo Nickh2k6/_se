@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>閱讀｜黃信惟的軟工作業</title>
+  <meta name="description" content="在網站上閱讀 hw9、hw10 寫的書，內容直接讀自 GitHub 上的 Markdown 檔。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body class="hw hw--book reader-page">
+  <a class="skip" href="#chapter">跳到本文</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="index.html">黃信惟的軟工作業</a>
+    <nav aria-label="閱讀器">
+      <ul class="nav__links">
+        <li><a href="index.html#homework">十份作業</a></li>
+        <li><a href="hw/hw9.html" data-reader-intro>這本書的介紹</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <!-- 左邊是章節目錄，右邊是本文；內容由 reader.js 從 GitHub 讀進來 -->
+  <div class="reader container">
+    <nav class="reader__toc" aria-label="章節">
+      <details class="reader__drawer" data-reader-drawer open>
+        <summary class="reader__book" data-reader-book>目錄</summary>
+        <ol class="reader__chapters" data-reader-chapters></ol>
+      </details>
+    </nav>
+
+    <main class="reader__main" id="main">
+      <article class="reader__body" id="chapter" data-reader-body aria-live="polite" tabindex="-1">
+        <h1>閱讀器</h1>
+        <p class="reader__status">這一頁要開著 JavaScript 才能把書排好。也可以直接到 GitHub 上讀 <a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw9">hw9</a> 和 <a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw10">hw10</a> 的書。</p>
+      </article>
+      <nav class="pager reader__pager" aria-label="上一章和下一章" data-reader-pager hidden>
+        <a data-reader-prev href="#">上一章</a>
+        <a data-reader-next href="#">下一章</a>
+      </nav>
+      <p class="reader__source" data-reader-source></p>
+    </main>
+  </div>
+
+  <script type="module" src="js/reader.js"></script>
+</body>
+</html>

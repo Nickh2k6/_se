@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw5 Docker 課堂留言板：三個容器，一個留言板｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw5 用 Docker Compose 把 Nginx、Python、PostgreSQL 三個容器接成一個課堂留言板。可以看一則留言怎麼穿過三個容器，以及重建容器後留言為什麼還在。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--tool">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw5">hw5 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，可以操作的架構圖在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>三個容器，</span><br><span>一個留言板</span></h1>
+        <p class="hero__lede">Nginx、Python、PostgreSQL，<br>用 Docker Compose 一次接起來。</p>
+        <p class="hw-meta">hw5，<span class="figure">597</span> 行，10 月 23 日交出，12 月 10 日改寫成 Compose 版</p>
+        <div class="hero__actions">
+          <a class="btn" href="#run">看實際跑出的輸出</a>
+          <a class="btn btn--quiet" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw5">看原始碼</a>
+        </div>
+      </div>
+
+      <figure class="arch" data-arch>
+        <svg class="arch__svg" viewBox="0 0 640 340" role="img" aria-labelledby="arch-title">
+          <title id="arch-title">架構圖：瀏覽器連到 127.0.0.1:8080 的 Nginx，Nginx 經 web 網路轉給 Python，Python 經 internal 的 data 網路查 PostgreSQL，資料存在 postgres_data volume。</title>
+          <!-- 兩個網路：web 接 Nginx 和 Python，data 接 Python 和資料庫 -->
+          <rect class="arch__zone" x="164" y="52" width="316" height="136" rx="10"/>
+          <text class="arch__zone-label" x="176" y="72">web 網路</text>
+          <rect class="arch__zone arch__zone--data" x="336" y="80" width="296" height="136" rx="10"/>
+          <text class="arch__zone-label" x="620" y="206" text-anchor="end">data 網路（internal）</text>
+
+          <line class="arch__wire" x1="124" y1="134" x2="178" y2="134"/>
+          <text class="arch__port" x="151" y="190" text-anchor="middle">8080→80</text>
+          <line class="arch__wire" x1="294" y1="134" x2="348" y2="134"/>
+          <line class="arch__wire" x1="464" y1="134" x2="518" y2="134"/>
+          <line class="arch__wire arch__wire--volume" x1="576" y1="166" x2="576" y2="252"/>
+
+          <g class="arch__node arch__node--outside" data-node="browser">
+            <rect x="8" y="102" width="116" height="64" rx="8"/>
+            <text class="arch__name" x="66" y="131">瀏覽器</text>
+            <text class="arch__sub" x="66" y="151">你的電腦</text>
+          </g>
+          <g class="arch__node" data-node="nginx">
+            <rect x="178" y="102" width="116" height="64" rx="8"/>
+            <text class="arch__name" x="236" y="131">Nginx</text>
+            <text class="arch__sub" x="236" y="151">nginx:80</text>
+          </g>
+          <g class="arch__node" data-node="api">
+            <rect x="348" y="102" width="116" height="64" rx="8"/>
+            <text class="arch__name" x="406" y="131">Python</text>
+            <text class="arch__sub" x="406" y="151">api:8000</text>
+          </g>
+          <g class="arch__node" data-node="db">
+            <rect x="518" y="102" width="116" height="64" rx="8"/>
+            <text class="arch__name" x="576" y="131">PostgreSQL</text>
+            <text class="arch__sub" x="576" y="151">db:5432</text>
+          </g>
+          <g class="arch__node arch__node--volume" data-node="volume">
+            <ellipse cx="576" cy="258" rx="50" ry="10"/>
+            <path d="M526 258 V298 A50 10 0 0 0 626 298 V258"/>
+            <text class="arch__name" x="576" y="288">volume</text>
+            <text class="arch__sub" x="576" y="330">postgres_data</text>
+          </g>
+
+          <!-- 一則留言的小點：由 arch.js 沿著箭頭移動 -->
+          <circle class="arch__packet" r="7" cx="0" cy="0" data-packet hidden/>
+        </svg>
+
+        <figcaption class="arch__caption">
+          <div class="arch__actions" data-arch-actions hidden>
+            <button type="button" class="term__pick" data-arch-send>送出一則留言</button>
+            <button type="button" class="term__pick" data-arch-rebuild>重建容器</button>
+          </div>
+          <p class="arch__readout" data-arch-readout aria-live="polite">留言從瀏覽器進 Nginx，轉給 Python，再寫進 PostgreSQL；資料庫的檔案放在 volume，容器重建也還在。</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 實際執行的輸出：用和 hw1 同一套假終端機重播 -->
+    <section class="hw-section container" id="run" aria-labelledby="run-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="run-title">在我電腦上<br>實際跑的指令</h2>
+          <p class="hw-section__lede">12 月 11 日留言板開著的時候跑的，全部只讀不寫。</p>
+        </div>
+        <figure class="term" data-terminal data-runs="hw5-runs.js">
+          <ul class="term__picker" data-terminal-picker aria-label="選一個指令重播" hidden></ul>
+          <pre class="term__screen term__screen--short" data-terminal-screen tabindex="0" aria-label="指令的輸出"><span class="term__line term__line--cmd">$ docker ps --filter name=hw5- --format &#x27;table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}&#x27;</span>
+<span class="term__line term__line--body">NAMES         IMAGE                  STATUS                 PORTS</span>
+<span class="term__line term__line--body">hw5-nginx-1   nginx:1.28-alpine      Up 2 hours             127.0.0.1:8080-&gt;80/tcp</span>
+<span class="term__line term__line--body">hw5-api-1     hw5-api                Up 2 hours (healthy)   8000/tcp</span>
+<span class="term__line term__line--body">hw5-db-1      postgres:17-bookworm   Up 2 hours (healthy)   5432/tcp</span></pre>
+          <figcaption class="term__caption">
+            <p class="term__readout" data-terminal-readout aria-live="polite">三個容器都在跑，db 和 api 通過健康檢查；只有 nginx 把 8080 開給這台電腦。</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Compose 設定重點和留言板截圖：換一層底色 -->
+    <section class="hw-band" id="compose" aria-labelledby="compose-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="compose-title">Compose 幫忙<br>做的四件事</h2>
+          <figure class="shot shot--inline">
+            <img src="../images/hw5/board.jpg" width="1280" height="800" loading="lazy" alt="課堂留言板的網頁：上方是留言輸入框和送出按鈕，下方的最近留言列出一則 12 月 10 日的測試留言。">
+            <figcaption>留言板本身，開在 127.0.0.1:8080。</figcaption>
+          </figure>
+        </div>
+        <ol class="steps">
+          <li class="step"><div><h3>只開一個門</h3><p>只有 Nginx 對應到電腦的 <code>127.0.0.1:8080</code>，Python 和資料庫都不直接對外。</p></div></li>
+          <li class="step"><div><h3>分兩個網路</h3><p><code>web</code> 接 Nginx 和 Python，<code>data</code> 接 Python 和資料庫，而且設成 <code>internal</code>。</p></div></li>
+          <li class="step"><div><h3>照順序啟動</h3><p>健康檢查通過才啟動下一個：資料庫用 <code>pg_isready</code>，Python 查 <code>/api/health</code>，順序是 db、api、nginx。</p></div></li>
+          <li class="step"><div><h3>資料放在 volume</h3><p><code>docker compose down</code> 會移除容器和網路，但留下 <code>postgres_data</code>，下次啟動掛回去，留言還在。</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw4.html">上一份：hw4 Git 分支練習</a>
+      <a href="hw6.html">下一份：hw6 hw3 的三層測試</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/codex/pages/docs">_se 的 docs 資料夾</a>。</p>
+  </footer>
+
+  <script type="module" src="../js/arch.js"></script>
+  <script type="module" src="../js/terminal.js"></script>
+</body>
+</html>

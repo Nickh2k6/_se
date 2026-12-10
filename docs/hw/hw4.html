@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HW4 Git 分支與合併請求｜黃信惟的軟工作業</title>
+  <meta name="description" content="實際重做 HW4，從建立 GitHub 組織、Git 分支與快轉合併，到 Fork 和合併請求。每個步驟都有操作說明、檢查方式與實際截圖。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+  <style>
+    .hw4-nav { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); margin-top: var(--space-sm); padding: 0; list-style: none; }
+    .hw4-step { margin-top: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-lg); }
+    .hw4-step h3 { margin-bottom: var(--space-sm); }
+    .hw4-step h3 span { margin-right: var(--space-xs); color: var(--color-tool); font: 400 var(--text-sm) var(--font-outlier); }
+    .hw4-step p, .hw4-note { max-width: 68ch; color: var(--color-ink-2); overflow-wrap: anywhere; }
+    .hw4-step p + p { margin-top: var(--space-xs); }
+    .hw4-step p strong { margin-right: var(--space-xs); color: var(--color-ink); }
+    .hw4-step pre { width: fit-content; max-width: 100%; margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md); overflow: auto; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
+    .hw4-step__photos { display: grid; gap: var(--space-lg); max-width: 70rem; margin-top: var(--space-lg); }
+    .hw4-step__photos a { display: block; width: fit-content; max-width: 100%; }
+    .hw4-step__photos img { max-height: 46rem; object-fit: contain; object-position: left top; }
+    .hw4-commits { padding-left: 1.5em; margin-block: var(--space-md); }
+    .hw4-commits li + li { margin-top: var(--space-xs); }
+  </style>
+</head>
+<body class="hw hw--tool">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw4">HW4 作業 README</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title">從 Git 分支<br>到合併請求</h1>
+        <p class="hero__lede">建立 GitHub 專案，練習分支、快轉合併與 Fork（有來源關係的專案副本），再把變更送回原專案。</p>
+        <p class="hw-meta">HW4 · 2026 年 12 月 11 日 · 22 個步驟 · 30 張實際截圖</p>
+        <div class="hero__actions">
+          <a class="btn" href="#screens">開始看操作紀錄</a>
+          <a class="btn btn--quiet" href="https://github.com/se-hw4-nickh2k6/git-examples-web/pull/1">查看已合併的 PR #1</a>
+        </div>
+      </div>
+      <figure class="gitgraph" data-gitgraph>
+        <!-- 沒有 JS 時顯示最後的完整樣子；有 JS 時依步驟顯示，data-show 是出現的步驟範圍，data-moves 是分支標籤在各步驟的位置 -->
+        <svg class="gitgraph__svg" viewBox="0 0 640 310" role="img" aria-labelledby="graph-title">
+          <title id="graph-title">hw4 的提交圖：7ba5adf 開出 developGitBranch 分支並提交 624b38b，main 以 fast-forward 移到 624b38b；fork 後提交 da7dce7，最後以 pull request 合併成 8825adf。</title>
+          <text class="gitgraph__repo" x="12" y="24" data-show="0-6">se-hw4-nickh2k6/git-examples-web</text>
+          <text class="gitgraph__repo" x="12" y="300" data-show="4-6">Nickh2k6/git-examples-web-fork</text>
+          <line class="gitgraph__lane" x1="90" y1="90" x2="620" y2="90" data-show="0-6"/>
+          <line class="gitgraph__lane" x1="90" y1="170" x2="620" y2="170" data-show="1-6"/>
+          <line class="gitgraph__lane" x1="90" y1="250" x2="620" y2="250" data-show="4-6"/>
+
+          <path class="gitgraph__edge" d="M120 90 C190 90 190 170 260 170" data-show="2-6"/>
+          <path class="gitgraph__edge gitgraph__edge--fork" d="M260 170 C330 170 330 250 400 250" data-show="5-6"/>
+          <path class="gitgraph__edge" d="M260 170 C400 170 400 90 540 90" data-show="6-6"/>
+          <path class="gitgraph__edge gitgraph__edge--fork" d="M400 250 C470 250 470 90 540 90" data-show="6-6"/>
+
+          <circle class="gitgraph__commit" cx="120" cy="90" r="9" data-show="0-6"><title>7ba5adf Initial commit</title></circle>
+          <circle class="gitgraph__commit" cx="260" cy="170" r="9" data-show="2-6"><title>624b38b add gitbranch.md</title></circle>
+          <circle class="gitgraph__commit gitgraph__commit--fork" cx="400" cy="250" r="9" data-show="5-6"><title>da7dce7 add ccckmitFork.md</title></circle>
+          <circle class="gitgraph__commit gitgraph__commit--merge" cx="540" cy="90" r="12" data-show="6-6"><title>8825adf Merge pull request #1</title></circle>
+
+          <g class="gitgraph__tag" data-show="0-6" data-moves="0:120,62 3:260,142 6:540,58" transform="translate(540 58)">
+            <rect x="-23" y="-11" width="46" height="22" rx="4"/><text y="4">main</text>
+          </g>
+          <g class="gitgraph__tag gitgraph__tag--branch" data-show="1-6" data-moves="1:120,118 2:260,198" transform="translate(260 198)">
+            <rect x="-66" y="-11" width="132" height="22" rx="4"/><text y="4">developGitBranch</text>
+          </g>
+          <g class="gitgraph__tag gitgraph__tag--fork" data-show="4-6" data-moves="4:260,228 5:400,278" transform="translate(400 278)">
+            <rect x="-56" y="-11" width="112" height="22" rx="4"/><text y="4">Nickh2k6/main</text>
+          </g>
+        </svg>
+
+        <figcaption class="gitgraph__caption">
+          <div class="gitgraph__controls" data-gitgraph-controls hidden>
+            <button type="button" class="term__pick" data-gitgraph-prev>上一步</button>
+            <button type="button" class="term__pick" data-gitgraph-play aria-pressed="false">播放</button>
+            <button type="button" class="term__pick" data-gitgraph-next>下一步</button>
+            <span class="gitgraph__count" data-gitgraph-count aria-hidden="true"></span>
+          </div>
+          <ol class="gitsteps" data-gitgraph-steps aria-live="polite">
+            <li><p>建立原專案並初始化成 <code>7ba5adf</code>。此時只有主分支 <code>main</code>。</p></li>
+            <li><p>建立 <code>developGitBranch</code>。兩條分支暫時指向同一筆初始提交。</p></li>
+            <li><p>在開發分支加上 <code>gitbranch.md</code>，提交 <code>624b38b</code>。</p></li>
+            <li><p>快轉合併後，<code>main</code> 移到開發分支的 <code>624b38b</code>，並推送到 GitHub。</p></li>
+            <li><p>個人 Fork 複製了原專案此時的 <code>main</code>。</p></li>
+            <li><p>Fork 新增 <code>ccckmitFork.md</code>，提交 <code>da7dce7</code>。</p></li>
+            <li><p>GitHub 合併 PR #1，建立 <code>8825adf</code>，它有兩個父提交。</p></li>
+          </ol>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="hw-section container" id="screens" aria-labelledby="screens-title">
+      <h2 id="screens-title">逐步操作紀錄</h2>
+      <p class="hw4-note">GitHub 截圖取自實作時的網頁。Git 指令與輸出在本機 VS Code 終端機重播後截圖，畫面只保留命令和結果。 前一次的原專案已有個人 Fork，這次沿用練習組織，從新建的 <code>git-examples-web</code> 在 GitHub 網頁重新建立個人 Fork。點圖可開啟原始大小。</p>
+      <nav aria-label="HW4 步驟">
+        <ul class="hw4-nav">
+          <li><a href="#setup">建立組織與原專案</a></li>
+          <li><a href="#branches">開分支、提交與快轉合併</a></li>
+          <li><a href="#fork">建立個人 Fork 並提交變更</a></li>
+          <li><a href="#pull-request">提出、檢查與合併 PR</a></li>
+        </ul>
+      </nav>
+    </section>
+
+    <section class="hw-section container" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">建立組織與原專案</h2>
+        <article class="hw4-step" id="step-1">
+          <h3><span>01</span> 開啟建立組織的入口</h3>
+          <p><strong>操作</strong> 登入 GitHub 後，從右上角的 <code>+</code> 選單選 <code>New organization</code>，在方案頁點 <code>Create a free organization</code>。</p>
+          <p><strong>原因</strong> GitHub 組織（organization）可以集中管理專案與成員權限。這次讓組織擁有原專案，後面再用個人帳號建立副本。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/01-organization-menu.jpg" aria-label="查看原圖：GitHub 的新增選單包含 New organization。"><img src="../images/hw4/redo/01-organization-menu.jpg" width="1404" height="1135" loading="lazy" alt="GitHub 的新增選單包含 New organization。"></a>
+              <figcaption>GitHub 的新增選單包含 New organization。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/02-free-plan.jpg" aria-label="查看原圖：方案頁左側的 Free 區塊提供 Create a free organization。"><img src="../images/hw4/redo/02-free-plan.jpg" width="1404" height="1135" loading="lazy" alt="方案頁左側的 Free 區塊提供 Create a free organization。"></a>
+              <figcaption>方案頁左側的 Free 區塊提供 Create a free organization。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-2">
+          <h3><span>02</span> 完成組織設定與驗證</h3>
+          <p><strong>操作</strong> 填入 <code>se-hw4-nickh2k6</code>，把組織歸到 <code>My personal account</code>，由帳號本人完成帳號驗證並同意條款，再按 <code>Next</code>。看到邀請成員畫面後選 <code>Skip this step</code>。</p>
+          <p><strong>原因</strong> 組織名稱會成為 GitHub 網址的一部分。這次是單人練習，因此跳過邀請成員。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/03-organization-name.jpg" aria-label="查看原圖：組織名稱欄填入 se-hw4-nickh2k6。"><img src="../images/hw4/redo/03-organization-name.jpg" width="576" height="94" loading="lazy" alt="組織名稱欄填入 se-hw4-nickh2k6。"></a>
+              <figcaption>組織名稱欄填入 se-hw4-nickh2k6。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/04-organization-created.jpg" aria-label="查看原圖：GitHub 顯示歡迎畫面及 Skip this step。"><img src="../images/hw4/redo/04-organization-created.jpg" width="1417" height="1145" loading="lazy" alt="GitHub 顯示歡迎畫面及 Skip this step。"></a>
+              <figcaption>GitHub 顯示歡迎畫面及 Skip this step。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-3">
+          <h3><span>03</span> 建立公開的 git-examples-web</h3>
+          <p><strong>操作</strong> 進入 GitHub 的 <code>New repository</code> 表單，<code>Owner</code> 選 <code>se-hw4-nickh2k6</code>，名稱輸入 <code>git-examples-web</code>，可見性選 <code>Public</code>，打開 <code>Add README</code>，按 <code>Create repository</code>。</p>
+          <p><strong>原因</strong> Repository（儲存庫）保存專案檔案與版本歷史。公開方便查看作業，也讓個人帳號可以 Fork。開啟 <code>Add README</code> 會讓 GitHub 先建立一個可供分支使用的版本。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/05-repository-form.jpg" aria-label="查看原圖：Owner 是新組織，可見性為 Public，Add README 已開啟。"><img src="../images/hw4/redo/05-repository-form.jpg" width="1265" height="712" loading="lazy" alt="Owner 是新組織，可見性為 Public，Add README 已開啟。"></a>
+              <figcaption>Owner 是新組織，可見性為 Public，Add README 已開啟。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-4">
+          <h3><span>04</span> 查到第一筆提交</h3>
+          <p><strong>操作</strong> 在原專案的 <code>Code</code> 頁面點 <code>1 Commit</code>，開啟 <code>main</code> 的提交歷史。</p>
+          <p><strong>原因</strong> Commit（提交）是 Git 儲存的版本。<code>main</code> 是主分支，分支可以想成會隨提交移動的標記。初始化前後的提交編號用來核對每次移動。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/06-initial-commit.jpg" aria-label="查看原圖：main 的提交歷史顯示 GitHub 產生的第一筆 Initial commit。"><img src="../images/hw4/redo/06-initial-commit.jpg" width="1265" height="712" loading="lazy" alt="main 的提交歷史顯示 GitHub 產生的第一筆 Initial commit。"></a>
+              <figcaption>main 的提交歷史顯示 GitHub 產生的第一筆 Initial commit。</figcaption>
+            </figure>
+          </div>
+        </article>
+    </section>
+
+    <section class="hw-section container" id="branches" aria-labelledby="branches-title">
+      <h2 id="branches-title">開分支、提交與快轉合併</h2>
+        <article class="hw4-step" id="step-5">
+          <h3><span>05</span> 下載原專案到本機</h3>
+          <p><strong>操作</strong> 在練習目錄執行 <code>git clone</code>，再進入建立好的 <code>git-examples-web</code> 資料夾。</p>
+          <pre><code>git clone https://github.com/se-hw4-nickh2k6/git-examples-web.git
+cd git-examples-web</code></pre>
+          <p><strong>原因</strong> Clone（複製到本機）會下載 Git 歷史和目前的檔案。Git 預設把來源網址記成 <code>origin</code>，之後可以用這個簡稱執行推送。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/07-clone-upstream.jpg" aria-label="查看原圖：git clone 從組織的 GitHub 網址下載原專案。"><img src="../images/hw4/redo/07-clone-upstream.jpg" width="699" height="42" loading="lazy" alt="git clone 從組織的 GitHub 網址下載原專案。"></a>
+              <figcaption>git clone 從組織的 GitHub 網址下載原專案。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-6">
+          <h3><span>06</span> 建立並切換到 developGitBranch</h3>
+          <p><strong>操作</strong> 執行 <code>git checkout -b developGitBranch</code>，再執行 <code>git branch -vv</code> 查看分支。</p>
+          <pre><code>git checkout -b developGitBranch
+git branch -vv</code></pre>
+          <p><strong>原因</strong> <code>-b</code> 讓 Git 建立新分支並立刻切過去。從這裡開始，新增提交會推進目前的開發分支，主分支可維持原本版本。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/08-create-branch.jpg" aria-label="查看原圖：星號表示目前在 developGitBranch，兩條分支仍指向同一筆提交。"><img src="../images/hw4/redo/08-create-branch.jpg" width="545" height="102" loading="lazy" alt="星號表示目前在 developGitBranch，兩條分支仍指向同一筆提交。"></a>
+              <figcaption>星號表示目前在 developGitBranch，兩條分支仍指向同一筆提交。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-7">
+          <h3><span>07</span> 新增並暫存 gitbranch.md</h3>
+          <p><strong>操作</strong> 在 <code>developGitBranch</code> 建立 <code>gitbranch.md</code>，寫入四行內容，包含「這個檔案在 developGitBranch 分支建立。」先用 <code>git status --short</code> 看狀態，再指定檔名執行 <code>git add</code>。</p>
+          <pre><code>cat gitbranch.md
+git status --short
+git add gitbranch.md
+git status --short</code></pre>
+          <p><strong>原因</strong> 暫存區是下一次提交的待辦清單。指定檔名可以精確選擇要納入提交的檔案。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/09-stage-branch-file.jpg" aria-label="查看原圖：畫面包含檔案全文，以及 git add 前後的狀態變化。"><img src="../images/hw4/redo/09-stage-branch-file.jpg" width="391" height="202" loading="lazy" alt="畫面包含檔案全文，以及 git add 前後的狀態變化。"></a>
+              <figcaption>畫面包含檔案全文，以及 git add 前後的狀態變化。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-8">
+          <h3><span>08</span> 在開發分支提交</h3>
+          <p><strong>操作</strong> 執行 <code>git commit -m &quot;add gitbranch.md&quot;</code>，再用 <code>git log</code> 查最近兩筆紀錄。</p>
+          <pre><code>git commit -m &quot;add gitbranch.md&quot;
+git log -2 --oneline --decorate</code></pre>
+          <p><strong>原因</strong> <code>-m</code> 後面是給人看的提交訊息。Git 會把暫存的檔案存成一筆新版本，並替它產生可識別的編號。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/10-commit-branch.jpg" aria-label="查看原圖：git log 同時顯示新提交 624b38b 與仍停在 Initial commit 的 main。"><img src="../images/hw4/redo/10-commit-branch.jpg" width="545" height="142" loading="lazy" alt="git log 同時顯示新提交 624b38b 與仍停在 Initial commit 的 main。"></a>
+              <figcaption>git log 同時顯示新提交 624b38b 與仍停在 Initial commit 的 main。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-9">
+          <h3><span>09</span> 把開發分支推到 GitHub</h3>
+          <p><strong>操作</strong> 執行 <code>git push origin developGitBranch</code>，用 <code>git ls-remote --heads origin</code> 查詢 GitHub 上的分支。</p>
+          <pre><code>git push origin developGitBranch
+git ls-remote --heads origin</code></pre>
+          <p><strong>原因</strong> Push（推送）會把本機提交與分支送到遠端儲存庫。這次指定開發分支，所以遠端 <code>main</code> 還在初始版本。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/11-push-branch.jpg" aria-label="查看原圖：GitHub 新增 developGitBranch，而且兩條遠端分支的提交編號不同。"><img src="../images/hw4/redo/11-push-branch.jpg" width="882" height="202" loading="lazy" alt="GitHub 新增 developGitBranch，而且兩條遠端分支的提交編號不同。"></a>
+              <figcaption>GitHub 新增 developGitBranch，而且兩條遠端分支的提交編號不同。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-10">
+          <h3><span>10</span> 切回準備接收變更的 main</h3>
+          <p><strong>操作</strong> 執行 <code>git checkout main</code>，再查目前分支最後一筆提交。</p>
+          <pre><code>git checkout main
+git log -1 --oneline --decorate</code></pre>
+          <p><strong>原因</strong> <code>git merge 分支名稱</code> 會把指定分支合進目前所在的分支。要讓 <code>main</code> 接收變更，就先切到 <code>main</code>。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/12-checkout-main.jpg" aria-label="查看原圖：切回 main 後，HEAD 和 origin/main 仍在初始提交。"><img src="../images/hw4/redo/12-checkout-main.jpg" width="622" height="102" loading="lazy" alt="切回 main 後，HEAD 和 origin/main 仍在初始提交。"></a>
+              <figcaption>切回 main 後，HEAD 和 origin/main 仍在初始提交。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-11">
+          <h3><span>11</span> 用快轉合併更新本機 main</h3>
+          <p><strong>操作</strong> 在 <code>main</code> 執行 <code>git merge developGitBranch</code>，並查合併後的歷史。</p>
+          <pre><code>git merge developGitBranch
+git log -2 --oneline --decorate</code></pre>
+          <p><strong>原因</strong> Fast-forward（快轉合併）是把分支標記沿原本的歷史向前移。這次 <code>main</code> 從分支建立後沒有新提交，所以 Git 直接讓 <code>main</code> 指到開發分支的最新版本。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/13-fast-forward.jpg" aria-label="查看原圖：git merge 顯示 Fast-forward，main 移到 624b38b。"><img src="../images/hw4/redo/13-fast-forward.jpg" width="805" height="182" loading="lazy" alt="git merge 顯示 Fast-forward，main 移到 624b38b。"></a>
+              <figcaption>git merge 顯示 Fast-forward，main 移到 624b38b。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-12">
+          <h3><span>12</span> 推送合併後的 main</h3>
+          <p><strong>操作</strong> 執行 <code>git push origin main</code>，確認遠端分支編號，再查看原專案的 <code>Code</code> 頁面。</p>
+          <pre><code>git push origin main
+git ls-remote --heads origin</code></pre>
+          <p><strong>原因</strong> 上一個步驟只更新本機。推送完成後，GitHub 上的 <code>main</code> 才包含 <code>gitbranch.md</code>，這也會成為後面 Fork 的起點。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/14-push-main.jpg" aria-label="查看原圖：推送結果顯示 GitHub 的 main 從 7ba5adf 移到 624b38b。"><img src="../images/hw4/redo/14-push-main.jpg" width="738" height="122" loading="lazy" alt="推送結果顯示 GitHub 的 main 從 7ba5adf 移到 624b38b。"></a>
+              <figcaption>推送結果顯示 GitHub 的 main 從 7ba5adf 移到 624b38b。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/14b-remote-main.jpg" aria-label="查看原圖：GitHub 原專案的 main 已列出 gitbranch.md。"><img src="../images/hw4/redo/14b-remote-main.jpg" width="1265" height="712" loading="lazy" alt="GitHub 原專案的 main 已列出 gitbranch.md。"></a>
+              <figcaption>GitHub 原專案的 main 已列出 gitbranch.md。</figcaption>
+            </figure>
+          </div>
+        </article>
+    </section>
+
+    <section class="hw-section container" id="fork" aria-labelledby="fork-title">
+      <h2 id="fork-title">建立個人 Fork 並提交變更</h2>
+        <article class="hw4-step" id="step-13">
+          <h3><span>13</span> 設定個人 Fork</h3>
+          <p><strong>操作</strong> 在原專案選 <code>Fork</code>，把 <code>Owner</code> 設為 <code>Nickh2k6</code>，名稱填 <code>git-examples-web-fork</code>，保留 <code>Copy the main branch only</code>。</p>
+          <p><strong>原因</strong> Fork 是 GitHub 上另一份有自己網址的儲存庫，GitHub 會保留它和原專案的關係。這次從原專案最新的 <code>main</code> 開始，只需要複製預設分支。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/15-fork-form.jpg" aria-label="查看原圖：GitHub 的 Fork 表單顯示個人帳號、專案名稱與只複製 main 的選項。"><img src="../images/hw4/redo/15-fork-form.jpg" width="1265" height="712" loading="lazy" alt="GitHub 的 Fork 表單顯示個人帳號、專案名稱與只複製 main 的選項。"></a>
+              <figcaption>GitHub 的 Fork 表單顯示個人帳號、專案名稱與只複製 main 的選項。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-14">
+          <h3><span>14</span> 在網頁建立副本並確認來源</h3>
+          <p><strong>操作</strong> 等 GitHub 顯示名稱可用後，按 <code>Create fork</code>。GitHub 先顯示 <code>Forking</code>，完成後會開啟副本的專案頁。若送出後仍停留在表單，可先從原專案的 <code>View existing forks</code> 查有沒有新副本，再判斷是否需要重試。</p>
+          <p><strong>原因</strong> GitHub 需要時間準備副本。先查 Fork 清單或個人專案頁，可以分辨建立進行中、已經完成，以及此帳號已經有同一來源的 Fork。GitHub 會把已有 Fork 的擁有者標為 <code>fork already exists</code>。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/16a-create-fork.jpg" aria-label="查看原圖：先前練習的原專案已有個人 Fork，GitHub 在擁有者選單顯示 fork already exists。"><img src="../images/hw4/redo/16a-create-fork.jpg" width="1265" height="712" loading="lazy" alt="先前練習的原專案已有個人 Fork，GitHub 在擁有者選單顯示 fork already exists。"></a>
+              <figcaption>先前練習的原專案已有個人 Fork，GitHub 在擁有者選單顯示 fork already exists。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/16b-fork-created.jpg" aria-label="查看原圖：重新練習時，在網頁送出後開啟個人 Fork。頁首列出來源，main 顯示已與原專案同步。"><img src="../images/hw4/redo/16b-fork-created.jpg" width="1265" height="712" loading="lazy" alt="重新練習時，在網頁送出後開啟個人 Fork。頁首列出來源，main 顯示已與原專案同步。"></a>
+              <figcaption>重新練習時，在網頁送出後開啟個人 Fork。頁首列出來源，main 顯示已與原專案同步。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-15">
+          <h3><span>15</span> 下載 Fork 並辨認 origin</h3>
+          <p><strong>操作</strong> 回到放置練習專案的上層目錄，以個人 Fork 的網址執行 <code>git clone</code>，進到新資料夾後，執行 <code>git remote -v</code> 和 <code>git log -1</code>。</p>
+          <pre><code>cd ..
+git clone https://github.com/Nickh2k6/git-examples-web-fork.git
+cd git-examples-web-fork
+git remote -v
+git log -1 --oneline --decorate</code></pre>
+          <p><strong>原因</strong> 本機有兩個專案資料夾，各自的 <code>origin</code> 指向當初下載的網址。先查網址，才能確認下一次推送會進到個人副本。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/17-clone-fork.jpg" aria-label="查看原圖：git clone 使用的是個人帳號底下的 Fork 網址。"><img src="../images/hw4/redo/17-clone-fork.jpg" width="680" height="42" loading="lazy" alt="git clone 使用的是個人帳號底下的 Fork 網址。"></a>
+              <figcaption>git clone 使用的是個人帳號底下的 Fork 網址。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/18-check-fork-origin.jpg" aria-label="查看原圖：git remote -v 顯示讀取與推送都指向個人 Fork，提交起點是 624b38b。"><img src="../images/hw4/redo/18-check-fork-origin.jpg" width="678" height="102" loading="lazy" alt="git remote -v 顯示讀取與推送都指向個人 Fork，提交起點是 624b38b。"></a>
+              <figcaption>git remote -v 顯示讀取與推送都指向個人 Fork，提交起點是 624b38b。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-16">
+          <h3><span>16</span> 新增並提交 ccckmitFork.md</h3>
+          <p><strong>操作</strong> 在個人 Fork 的本機資料夾新增 <code>ccckmitFork.md</code>，寫入四行 Fork 練習說明，在 <code>main</code> 上暫存並提交。</p>
+          <pre><code>cat ccckmitFork.md
+git add ccckmitFork.md
+git status --short
+git commit -m &quot;add ccckmitFork.md&quot;
+git log -2 --oneline --decorate</code></pre>
+          <p><strong>原因</strong> 這筆提交用來模擬從個人副本提出一個可以獨立檢查的變更。檔名沿用原作業的拼法。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/19-commit-fork.jpg" aria-label="查看原圖：終端機列出檔案內容、暫存狀態與新提交 da7dce7。"><img src="../images/hw4/redo/19-commit-fork.jpg" width="571" height="302" loading="lazy" alt="終端機列出檔案內容、暫存狀態與新提交 da7dce7。"></a>
+              <figcaption>終端機列出檔案內容、暫存狀態與新提交 da7dce7。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-17">
+          <h3><span>17</span> 把新的提交推到個人 Fork</h3>
+          <p><strong>操作</strong> 在 Fork 的資料夾執行 <code>git push origin main</code>，接著查詢這個遠端的 <code>main</code>。</p>
+          <pre><code>git push origin main
+git ls-remote --heads origin</code></pre>
+          <p><strong>原因</strong> GitHub 要能比較兩個遠端分支，必須先收到 Fork 上的新提交。兩個資料夾的指令雖然都寫 <code>origin</code>，它們各自對應不同的專案網址。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/20-push-fork.jpg" aria-label="查看原圖：推送目的地為個人 Fork，遠端分支清單回傳 da7dce7 的完整編號。"><img src="../images/hw4/redo/20-push-fork.jpg" width="622" height="102" loading="lazy" alt="推送目的地為個人 Fork，遠端分支清單回傳 da7dce7 的完整編號。"></a>
+              <figcaption>推送目的地為個人 Fork，遠端分支清單回傳 da7dce7 的完整編號。</figcaption>
+            </figure>
+          </div>
+        </article>
+    </section>
+
+    <section class="hw-section container" id="pull-request" aria-labelledby="pull-request-title">
+      <h2 id="pull-request-title">提出、檢查與合併 PR</h2>
+        <article class="hw4-step" id="step-18">
+          <h3><span>18</span> 確認合併請求的方向</h3>
+          <p><strong>操作</strong> 在 GitHub 比較兩個專案的分支。<code>base repository</code> 選 <code>se-hw4-nickh2k6/git-examples-web</code>、<code>base</code> 選 <code>main</code>，<code>head repository</code> 選 <code>Nickh2k6/git-examples-web-fork</code>、<code>compare</code> 選 <code>main</code>。</p>
+          <p><strong>原因</strong> Pull request（合併請求，簡稱 PR）是請目標專案接收並檢查一組變更。<code>base</code> 是接收變更的一方，<code>head</code> 是送出變更的一方。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/21a-pr-branches.jpg" aria-label="查看原圖：比較頁上方列出原專案和個人 Fork，兩邊選的分支皆為 main。"><img src="../images/hw4/redo/21a-pr-branches.jpg" width="1265" height="712" loading="lazy" alt="比較頁上方列出原專案和個人 Fork，兩邊選的分支皆為 main。"></a>
+              <figcaption>比較頁上方列出原專案和個人 Fork，兩邊選的分支皆為 main。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/21-pr-compare.jpg" aria-label="查看原圖：比較表單填上 PR 標題及新增檔案的說明。"><img src="../images/hw4/redo/21-pr-compare.jpg" width="1265" height="712" loading="lazy" alt="比較表單填上 PR 標題及新增檔案的說明。"></a>
+              <figcaption>比較表單填上 PR 標題及新增檔案的說明。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-19">
+          <h3><span>19</span> 送出第 1 號合併請求</h3>
+          <p><strong>操作</strong> 標題填 <code>add ccckmitFork.md</code>，描述交代新增的檔案及它要送到哪裡，按 <code>Create pull request</code>。</p>
+          <p><strong>原因</strong> 標題和描述讓讀者在查看檔案差異前就知道改了什麼。開啟 PR 會建立可供檢查的紀錄，原專案的 <code>main</code> 要等到合併才會更新。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/22-pr-open.jpg" aria-label="查看原圖：第 1 號 PR 已開啟，頁首寫出來源、目標和提交數。"><img src="../images/hw4/redo/22-pr-open.jpg" width="1265" height="712" loading="lazy" alt="第 1 號 PR 已開啟，頁首寫出來源、目標和提交數。"></a>
+              <figcaption>第 1 號 PR 已開啟，頁首寫出來源、目標和提交數。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-20">
+          <h3><span>20</span> 檢查 PR 涉及哪些檔案</h3>
+          <p><strong>操作</strong> 在 PR 點 <code>Files changed</code>，對照檔名、行數和檔案內容。</p>
+          <p><strong>原因</strong> 檔案差異（diff）顯示哪些行會新增或刪除。檢查能確認這次 PR 只包含預期的練習檔案。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/23-pr-files.jpg" aria-label="查看原圖：Files changed 顯示唯一一個檔案與綠色新增行。"><img src="../images/hw4/redo/23-pr-files.jpg" width="1265" height="712" loading="lazy" alt="Files changed 顯示唯一一個檔案與綠色新增行。"></a>
+              <figcaption>Files changed 顯示唯一一個檔案與綠色新增行。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-21">
+          <h3><span>21</span> 用合併提交完成 PR</h3>
+          <p><strong>操作</strong> 回到 PR 的 <code>Conversation</code>，看到 <code>No conflicts with base branch</code> 後按 <code>Merge pull request</code>。保留預設的合併提交訊息，再按 <code>Confirm merge</code>。</p>
+          <p><strong>原因</strong> GitHub 這次採用建立合併提交的方式，把原專案和 Fork 的提交歷史接在同一筆紀錄上。合併確認後，原專案的 <code>main</code> 會指向這筆新提交。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/24a-pr-confirm.jpg" aria-label="查看原圖：GitHub 顯示合併提交訊息及 Confirm merge 按鈕。"><img src="../images/hw4/redo/24a-pr-confirm.jpg" width="1265" height="712" loading="lazy" alt="GitHub 顯示合併提交訊息及 Confirm merge 按鈕。"></a>
+              <figcaption>GitHub 顯示合併提交訊息及 Confirm merge 按鈕。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/24b-pr-merged.jpg" aria-label="查看原圖：GitHub 顯示 Merged，並列出合併提交 8825adf。"><img src="../images/hw4/redo/24b-pr-merged.jpg" width="1265" height="712" loading="lazy" alt="GitHub 顯示 Merged，並列出合併提交 8825adf。"></a>
+              <figcaption>GitHub 顯示 Merged，並列出合併提交 8825adf。</figcaption>
+            </figure>
+          </div>
+        </article>
+        <article class="hw4-step" id="step-22">
+          <h3><span>22</span> 同步本機並查核最終結果</h3>
+          <p><strong>操作</strong> 回到原專案的本機 <code>git-examples-web</code> 資料夾，先拉回 GitHub 的 <code>main</code>，再查提交圖、父提交與檔案清單。</p>
+          <pre><code>git pull --ff-only origin main
+git log --graph --oneline --decorate --all
+git show -s --format=&#x27;%h %p %s&#x27; HEAD
+git ls-tree --name-only HEAD</code></pre>
+          <p><strong>原因</strong> 父提交是某筆提交直接接續的舊版本。<code>git show</code> 的 <code>%p</code> 會列出父提交的短編號，讓我們檢查 GitHub 實際用了哪種合併方式。</p>
+          <div class="hw4-step__photos">
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/25-verify-merge.jpg" aria-label="查看原圖：同步後的 Git 歷史顯示合併提交、兩個父提交及最終檔案清單。"><img src="../images/hw4/redo/25-verify-merge.jpg" width="911" height="442" loading="lazy" alt="同步後的 Git 歷史顯示合併提交、兩個父提交及最終檔案清單。"></a>
+              <figcaption>同步後的 Git 歷史顯示合併提交、兩個父提交及最終檔案清單。</figcaption>
+            </figure>
+            <figure class="shot shot--small">
+              <a href="../images/hw4/redo/26-final-files.jpg" aria-label="查看原圖：GitHub 原專案 main 的檔案清單包含兩個練習檔案。"><img src="../images/hw4/redo/26-final-files.jpg" width="1265" height="712" loading="lazy" alt="GitHub 原專案 main 的檔案清單包含兩個練習檔案。"></a>
+              <figcaption>GitHub 原專案 main 的檔案清單包含兩個練習檔案。</figcaption>
+            </figure>
+          </div>
+        </article>
+    </section>
+
+    <section class="hw-section container" id="result" aria-labelledby="result-title">
+      <h2 id="result-title">提交對照</h2>
+      <ol class="hw4-commits">
+        <li><a href="https://github.com/se-hw4-nickh2k6/git-examples-web/commit/7ba5adf"><code>7ba5adf</code></a> <code>Initial commit</code>。GitHub 初始化原專案並加入 README。</li>
+        <li><a href="https://github.com/se-hw4-nickh2k6/git-examples-web/commit/624b38b"><code>624b38b</code></a> <code>add gitbranch.md</code>。在 developGitBranch 提交，之後 main 快轉到這裡。</li>
+        <li><a href="https://github.com/se-hw4-nickh2k6/git-examples-web/commit/da7dce7"><code>da7dce7</code></a> <code>add ccckmitFork.md</code>。在個人 Fork 的 main 提交，再透過 PR 送回原專案。</li>
+        <li><a href="https://github.com/se-hw4-nickh2k6/git-examples-web/commit/8825adf"><code>8825adf</code></a> <code>Merge pull request #1</code>。GitHub 建立合併提交並更新原專案的 main。</li>
+      </ol>
+      <p class="hw4-note">本機合併時，<code>main</code> 直接移到已存在的 <code>624b38b</code>，因此當時只有兩筆提交。GitHub 合併 PR 時選擇建立合併提交，<code>main</code> 新增了 <code>8825adf</code>，因此可以從提交歷史看出它接上了哪兩個版本。</p>
+      <ul class="hw4-nav">
+        <li><a href="https://github.com/se-hw4-nickh2k6/git-examples-web/commits/main/">原專案提交歷史</a></li>
+        <li><a href="https://github.com/Nickh2k6/git-examples-web-fork">個人 Fork</a></li>
+        <li><a href="https://github.com/se-hw4-nickh2k6/git-examples-web/pull/1">已合併的 PR #1</a></li>
+      </ul>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw3.html">上一份：hw3 金門交通助手</a>
+      <a href="hw5.html">下一份：hw5 Docker 課堂留言板</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/codex/pages/docs">_se 的 docs 資料夾</a>。本頁的提交編號可在原專案的 GitHub 紀錄核對。</p>
+  </footer>
+
+  <script type="module" src="../js/gitgraph.js"></script>
+</body>
+</html>

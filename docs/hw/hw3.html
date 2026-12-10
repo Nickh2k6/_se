@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw3 金門交通助手：霧季飛不飛，一頁看懂｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw3 金門交通助手：把航班、能見度、濃霧特報和替代交通放在一張地圖上，用燈號回答今天飛不飛。需要後端與 API 金鑰，這裡放截圖與說明。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--web">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw3">hw3 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，航班總覽截圖在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>霧季飛不飛，</span><br><span>一頁看懂</span></h1>
+        <p class="hero__lede">航班、天氣和替代交通，<br>放在同一張地圖上。</p>
+        <p class="hw-meta">hw3，<span class="figure">4,426</span> 行，Python 後端加一個網頁，10 月 30 日到 12 月 11 日共 19 次提交</p>
+        <p class="hw-notice">它要靠後端和交通部、氣象署的 API 金鑰才能跑，放不上靜態網站，所以這裡放的是 12 月 11 日凌晨在本機實際執行的截圖。</p>
+        <div class="hero__actions">
+          <a class="btn" href="#shots">看其他畫面</a>
+          <a class="btn btn--quiet" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw3">看原始碼</a>
+        </div>
+      </div>
+      <figure class="shot">
+        <img src="../images/hw3/overview.jpg" width="1440" height="900" alt="金門交通助手的航班總覽：左側欄有霧況燈號「正常」、能見度 7 到 10 公里、今日 45 班離境，右邊地圖從金門畫線到臺北、臺中、嘉義、臺南、高雄，每個航點標著當地天氣。">
+        <figcaption>航班總覽。左上的燈號只看三種官方資料：濃霧特報、能見度、航班取消。</figcaption>
+      </figure>
+    </section>
+
+    <!-- 截圖切換：五個畫面 -->
+    <section class="hw-section container" id="shots" aria-labelledby="shots-title">
+      <h2 id="shots-title">從機場到對岸</h2>
+      <div class="gallery" data-gallery>
+        <div class="gallery__tabs" role="tablist" aria-label="選一個畫面" data-gallery-tabs hidden></div>
+        <figure class="shot gallery__panel" data-gallery-panel="點一個航點">
+          <img src="../images/hw3/airport.jpg" width="1440" height="900" loading="lazy" alt="點了臺中航點：側欄顯示臺中的即時天氣、36 小時預報、華信和立榮的訂票連結，以及金門往返臺中各 12 班。">
+          <figcaption>點地圖上的臺中：當地天氣、36 小時預報、雙向航班，還有只列出當天有飛的航空公司訂票連結。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="降落後怎麼走">
+          <img src="../images/hw3/after-landing.jpg" width="1440" height="900" loading="lazy" alt="B7 8952 降落臺中後到臺中車站：列出 4 種公車走法，最快的是 302 路 68 分鐘，地圖沿道路畫出路線。">
+          <figcaption>B7 8952 降落臺中後去臺中車站。先推算幾點走出機場，再列出公車走法，地圖沿著道路畫。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="島上交通">
+          <img src="../images/hw3/island.jpg" width="1440" height="900" loading="lazy" alt="島上交通：從金門大學 10:00 出發到金城車站，搭 5A 公車 6 分鐘，地圖畫出路線。">
+          <figcaption>在金門島上找公車：金門大學 10:00 出發到金城車站，搭 5A 六分鐘。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="小三通規劃">
+          <img src="../images/hw3/ferry.jpg" width="1440" height="900" loading="lazy" alt="小三通規劃：從臺北松山出發到廈門五通碼頭，列出每班飛金門的航班能接上哪班船，B7 8801 標為最快到廈門。">
+          <figcaption>從松山飛金門再搭船到廈門。每班飛機算出幾點到碼頭、接得上哪班船，最快的標上星號。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 燈號：換一層底色 -->
+    <section class="hw-band" id="light" aria-labelledby="light-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="light-title">燈號只看<br>官方資料</h2>
+          <p class="hw-section__lede">起霧推估和延誤只當參考，不會讓燈號變色。</p>
+        </div>
+        <dl class="levels">
+          <div class="levels__row"><dt class="levels__name levels__name--ok">正常</dt><dd>沒有濃霧特報、能見度正常、也沒有航班取消。</dd></div>
+          <div class="levels__row"><dt class="levels__name levels__name--watch">請留意</dt><dd>能見度低於 5 公里。</dd></div>
+          <div class="levels__row"><dt class="levels__name levels__name--warn">可能停飛</dt><dd>有濃霧特報、能見度低於起降參考值 1.6 公里，或已有一班取消。</dd></div>
+          <div class="levels__row"><dt class="levels__name levels__name--stop">已有 N 班取消</dt><dd>取消兩班以上，或有取消又能見度太低。標題寫出實際班數，不寫「停飛中」。</dd></div>
+          <div class="levels__row"><dt class="levels__name">無法判斷</dt><dd>三項官方資料只要有一項抓不到，就顯示灰色，不會當成正常。</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 踩過的坑 -->
+    <section class="hw-section container" id="lessons" aria-labelledby="lessons-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="lessons-title">串交通部資料時<br>踩過的坑</h2>
+          <p class="hw-section__lede">完整清單寫在 README，這裡挑三個。</p>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <div>
+              <h3>指定出發時間，卻給更早的車</h3>
+              <p>問 10:00 出發，TDX（交通部的運輸資料平台）常回 09:47 就開走的那班。後端先濾掉，剩不到兩種走法時再晚 10 分鐘重問一次。</p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>同一個站，兩邊名字不同</h3>
+              <p>路線規劃寫「臺中國際機場」，公車系統卻分成 1、2 月台。查即時到站時改用座標，找 200 公尺內最近的站牌。</p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>查不到不是空清單，是 404</h3>
+              <p>步行上限 15 分鐘找不到走法時，TDX 直接回錯誤，讓 30 分鐘查得到的結果也一起消失。現在哪一次出錯就跳過那一次。</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <p class="hw-aside">這份作業後來在 <a href="../index.html#hw6">hw6</a> 補上單元、API 和瀏覽器三層測試。</p>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw2.html">上一份：hw2 校務系統（模擬）</a>
+      <a href="hw4.html">下一份：hw4 Git 分支練習</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/codex/pages/docs">_se 的 docs 資料夾</a>。截圖裡的地圖底圖來自內政部國土測繪中心。</p>
+  </footer>
+
+  <script type="module" src="../js/gallery.js"></script>
+</body>
+</html>

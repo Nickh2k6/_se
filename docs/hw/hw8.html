@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw8 kinmen-aqi 套件：看板的 API，包成一個套件｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw8 把 hw7 金門空品看板的公開 API 包成 npm 套件 kinmen-aqi 和指令列工具。這一頁直接從 npm 載入套件，在瀏覽器裡現場查詢金門的空氣品質。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--tool">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw8">hw8 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，現場跑套件的假終端機在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>看板的 API，</span><br><span>包成一個套件</span></h1>
+        <p class="hero__lede">一行指令查金門的空氣，<br>不用自己申請金鑰。</p>
+        <p class="hw-meta">hw8，11 月 13 日發布到 npm，0.1.0 版，沒有任何依賴</p>
+        <div class="hero__actions">
+          <a class="btn" href="https://www.npmjs.com/package/kinmen-aqi">看 npm 頁面</a>
+          <a class="btn btn--quiet" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw8">看原始碼</a>
+        </div>
+      </div>
+
+      <figure class="term" data-terminal data-runs="hw8-runs.js">
+        <ul class="term__picker" data-terminal-picker aria-label="選一個指令執行" hidden></ul>
+        <pre class="term__screen term__screen--short" data-terminal-screen tabindex="0" aria-label="指令的輸出"><span class="term__line term__line--cmd">$ kinmen-aqi</span>
+<span class="term__line term__line--body">金門　2026-12-11 01:00</span>
+<span class="term__line term__line--body">AQI 32　良好</span>
+<span class="term__line term__line--body">主要污染物：—</span>
+<span class="term__line term__line--body">PM2.5 9　PM10 13　臭氧 22　二氧化氮 7</span>
+<span class="term__line term__line--body">風速 3.1 m/s　風向 37°</span>
+<span class="term__line term__line--body">今天到目前：最高 32、平均 31.5（2 小時）</span></pre>
+        <figcaption class="term__caption">
+          <p class="term__readout" data-terminal-readout aria-live="polite">12 月 11 日凌晨在我電腦上跑的。開著 JS 時，前四個指令會現場從 npm 載入套件來查。</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 在程式裡怎麼用 -->
+    <section class="hw-section container" id="use" aria-labelledby="use-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="use-title">在程式裡，<br>也是幾行</h2>
+          <p class="hw-section__lede">每個方法都回傳 Promise，等級和今天的統計已經整理好。</p>
+          <p>上傳模型預測才需要看板的 token，而且要放在環境變數，不寫進程式。</p>
+        </div>
+        <div>
+          <pre class="term__screen term__screen--auto" tabindex="0" aria-label="使用範例"><code><span class="term__line term__line--sent">import { KinmenAqi, aqiLevel } from 'kinmen-aqi';</span>
+
+<span class="term__line term__line--body">const aqi = new KinmenAqi();</span>
+<span class="term__line term__line--body">const now = await aqi.now();</span>
+<span class="term__line term__line--note">// now.aqi 是數字，now.level.name 是「良好」這類等級</span>
+
+<span class="term__line term__line--body">const rows = await aqi.hourly({ hours: 72 });</span>
+<span class="term__line term__line--body">const stats = await aqi.daily({ days: 90, basis: 'max' });</span>
+
+<span class="term__line term__line--body">aqiLevel(105);</span>
+<span class="term__line term__line--note">// { max: 150, name: '對敏感族群不健康', key: 'usg' }</span></code></pre>
+          <table class="table table--methods">
+            <thead><tr><th scope="col">方法</th><th scope="col">拿到什麼</th></tr></thead>
+            <tbody>
+              <tr><td><code>now()</code></td><td>最新一筆觀測，加上等級和今天的最高、平均</td></tr>
+              <tr><td><code>tomorrow()</code></td><td>明天的環境部預報和模型預測，還沒發布時是 <code>null</code></td></tr>
+              <tr><td><code>hourly({ hours })</code></td><td>每小時的觀測，由舊到新，最多 1440 小時</td></tr>
+              <tr><td><code>daily({ days, basis })</code></td><td>每天的彙整和各預測來源的誤差</td></tr>
+              <tr><td><code>uploadPredictions()</code></td><td>上傳模型預測，一次最多 400 筆</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 錯誤處理：換一層底色 -->
+    <section class="hw-band" id="errors" aria-labelledby="errors-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="errors-title">出錯的時候，<br>說得出原因</h2>
+          <p class="hw-section__lede">23 個測試用假的 fetch 檢查這些情況，不會真的連到看板。</p>
+        </div>
+        <ol class="steps">
+          <li class="step"><div><h3>參數不對，就不送請求</h3><p><code>hours</code> 超出 1 到 1440、<code>basis</code> 不是三種之一，直接丟 <code>RangeError</code>，連網路都不碰。</p></div></li>
+          <li class="step"><div><h3>看板的錯誤帶著狀態碼</h3><p>看板回錯誤、回的不是 JSON 或連不上，都包成 <code>KinmenAqiError</code>。<code>status</code> 是 HTTP 狀態碼，連不上時是 <code>null</code>，原本的原因留在 <code>cause</code>。</p></div></li>
+          <li class="step"><div><h3>錯誤一律走同一條路</h3><p>11 月 27 日改成所有錯誤都用失敗的 Promise 回報，<code>await</code> 加 <code>try/catch</code> 或 <code>.catch()</code> 都接得到。這次修改還沒發成 npm 的新版。</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw7.html">上一份：hw7 金門空品看板</a>
+      <a href="hw9.html">下一份：hw9 AI Agent 入門書</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/codex/pages/docs">_se 的 docs 資料夾</a>。終端機現場執行時，套件從 jsDelivr 載入 npm 上的 kinmen-aqi@0.1.0。</p>
+  </footer>
+
+  <script type="module" src="../js/terminal.js"></script>
+</body>
+</html>
