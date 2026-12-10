@@ -158,6 +158,10 @@ Python 的 `subTest()` 會在同一個測試方法內跑多組輸入，失敗時
 python3 -m unittest discover -v
 ```
 
-瀏覽器測試在 `homework/hw6/e2e` 內用 `npm test` 執行。首次設定需備妥 `package-lock.json` 指定的 Playwright 套件及對應的 Chromium。看到 `playwright: not found` 時，是測試指令還沒找到本專案的 Playwright，6 個瀏覽器案例會在環境備妥後才開始執行。測試失敗時，Playwright 會保留截圖和操作重播記錄，可在 `e2e` 用 `npm run report` 開啟報告。 [瀏覽器環境設定](README.md#瀏覽器測試) · [套件設定](e2e/package.json)
+在同一個目錄執行 `python3 -m unittest -v test_hw3_unit` 可以只跑 8 項單元測試。終端機會把 8 項測試裡的 14 組輸入分開顯示，每組都有「測試、輸入、預期、實際」四欄。像能見度 `1.6` 公里會顯示預期 `yellow`、實際 `yellow（請留意）`。起霧推估的輸入如果出現 `None`，代表那個欄位缺值。
+
+執行 `python3 -m unittest -v test_hw3_api` 可以只跑 7 項系統測試。終端機會用同樣的四欄顯示 10 筆 HTTP 請求，列出發送的網址、預期與實際的 HTTP 狀態，以及該案例檢查的資料。查船班時會看到來回班次與航程，日期無效時則會看到伺服器回傳的錯誤訊息。
+
+瀏覽器測試在 `homework/hw6/e2e` 內用 `npm test` 執行。在本機桌面執行會自動打開 Chromium 視窗，並在操作間加上約 2 秒的延遲，讓你能當場看到輸入與點選。首次設定需備妥 `package-lock.json` 指定的 Playwright 套件及對應的 Chromium。看到 `playwright: not found` 時，是測試指令還沒找到本專案的 Playwright，6 個瀏覽器案例會在環境備妥後才開始執行。測試失敗時，Playwright 會保留截圖和操作重播記錄，可在 `e2e` 用 `npm run report` 開啟報告。 [瀏覽器環境設定](README.md#瀏覽器測試) · [套件設定](e2e/package.json)
 
 若停飛燈號的測試失敗，可以從出錯的層級查起。單元測試會指出哪組能見度或航班狀態算錯。系統測試會顯示哪個 HTTP 狀態碼或 JSON 欄位不對。若這兩層通過，瀏覽器測試的截圖和重播記錄可以再確認網頁有沒有抓到資料、把燈號畫到對的區塊，或在操作後刷新清單。這份作業的驗證範圍是固定資料下的判斷規則、本機 HTTP 回應、地圖載入失敗時的側欄操作，以及同一個瀏覽器裡的收藏紀錄。

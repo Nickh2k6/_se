@@ -20,6 +20,8 @@
 python3 -m unittest discover -v
 ```
 
+在 `homework/hw6` 裡，可用 `python3 -m unittest -v test_hw3_unit` 只跑單元測試，或用 `python3 -m unittest -v test_hw3_api` 只跑系統測試。兩者都會逐筆印出測試情境、輸入、預期和實際結果。
+
 如果目前在 `_se` 專案根目錄，則用 `-s` 指定從哪個資料夾尋找測試。
 
 ```bash
@@ -43,6 +45,8 @@ npx playwright install chromium
 ```bash
 npm test
 ```
+
+在本機桌面執行時，Chromium 視窗會自動打開。Playwright 會放慢瀏覽器操作，讓你看到輸入航班號、切換船班和收藏等步驟。測試完成後，視窗會自動關閉。
 
 Playwright 會自動在 `127.0.0.1:3100` 啟動測試伺服器，失敗時會留下截圖與可重播的操作記錄。執行 `npm run report` 可以開啟測試報告。
 

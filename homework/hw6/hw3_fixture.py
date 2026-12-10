@@ -16,6 +16,18 @@ import server as hw3
 NOW = datetime(2026, 12, 10, 8, 0, tzinfo=hw3.TW)
 
 
+def report_case(scenario, inputs, expected, actual):
+    # 沿用 unittest 的輸出位置，讓比較內容和測試結果依序顯示。
+    print(
+        f"\n  測試　{scenario}\n"
+        f"  輸入　{inputs}\n"
+        f"  預期　{expected}\n"
+        f"  實際　{actual}",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 class FixedDatetime(datetime):
     @classmethod
     def now(cls, tz=None):
