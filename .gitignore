@@ -220,3 +220,6 @@ __marimo__/
 # 作業系統自動產生的檔案
 .DS_Store
 *:Zone.Identifier
+
+# Hallmark 設計 skill（只在本機用，不推上 GitHub）
+.claude/skills/hallmark/
