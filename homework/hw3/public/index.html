@@ -336,6 +336,7 @@ const LINE_COLOR = { cancelled: "#d63131", delayed: "#e0681a", normal: "#2563eb"
 let state = null;          // /api/status：金門航班、觀測、燈號
 let lastAlt = null;        // /api/alternatives：小三通、公車、各地點經緯度
 let weather = null;        // /api/weather：各航點天氣與預報
+let weatherErr = "";       // 天氣最近一次查詢失敗的原因（成功就清空）
 let kind = "departures";   // 金門總覽的航班表顯示離境或抵達
 let selected = null;       // 目前在地圖上選的航點代碼（null＝金門總覽）
 let plan = null;           // 路線規劃（降落後怎麼走／怎麼去機場）：哪班航班、哪個方向、選的地點、結果（null＝沒在規劃）
@@ -360,6 +361,23 @@ let popupOpen = false, mapDirty = false;  // 使用者正在看彈出視窗時�
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hm = (iso) => iso ? iso.slice(11, 16) : "";
+
+// ---------- 資料時間與重試 ----------
+// 伺服器給的取得時間（秒，或 ISO 時間文字）→「08:00」；不是今天的寫成「12/9 08:00」；看不懂就不顯示
+function dataTime(ts) {
+  const ms = typeof ts === "number" ? ts * 1000 : Date.parse(ts || "");
+  if (!ts || !Number.isFinite(ms)) return "";
+  const iso = new Date(ms + 8 * 3600000).toISOString().slice(0, 16);
+  const today = state ? state.now.slice(0, 10) : "";
+  return iso.slice(0, 10) === today ? iso.slice(11) : `${+iso.slice(5, 7)}/${+iso.slice(8, 10)} ${iso.slice(11)}`;
+}
+// 「資料時間 08:00」；伺服器重抓失敗、沿用舊資料時加註
+const timeNote = (ts, stale) => dataTime(ts) ? `資料時間 ${dataTime(ts)}${stale ? "（最新一次更新失敗，這是較早的資料）" : ""}` : "";
+// 🔄 重試按鈕：what 是要重查哪一項（status、weather、schedule|日期、ferry|日期）
+const retryBtn = (what) => `<button class="plan-btn retry" data-retry="${esc(what)}">🔄 重試</button>`;
+// 查詢失敗：說明是「暫時取不到」，附上原因和重試按鈕
+const failHtml = (what, msg, retry) =>
+  `<p class="alert">${esc(what)}暫時取不到${msg ? `（${esc(msg)}）` : ""}${retry ? " " + retryBtn(retry) : ""}</p>`;
 const statusBadge = (f) => `<span class="badge s-${f.status}">${esc(f.label || f.remark || STATUS_TEXT[f.status])}</span>`;
 
 // 官網「訂位狀態」：客滿時的寫法不確定（客滿、額滿、滿、候補），只要有「滿」或「候補」就當作沒位子
@@ -378,7 +396,7 @@ async function load() {
     lastAlt = alt; drawMapAlt(); drawMapFlights();
     if (!plan) renderPanel();  // 航班列表上的「降落後怎麼走」要等機場設定載入後才知道能不能顯示
   }).catch(() => {});
-  fetch("/api/weather").then((r) => r.json()).then((w) => { weather = w; drawMapFlights(); renderTopbar(); renderPanel(); }).catch(() => {});
+  loadWeather();
   try {
     const res = await fetch("/api/status");
     state = await res.json();
@@ -388,6 +406,19 @@ async function load() {
   } catch (e) {
     showBanner("無法取得資料：" + e.message);
   }
+}
+
+// 抓各航點天氣；失敗時記下原因（畫面顯示「暫時取不到」和重試），不再一直停在「載入中」
+async function loadWeather() {
+  weatherErr = "";
+  try {
+    const w = await (await fetch("/api/weather")).json();
+    if (w.error) throw new Error(w.error);
+    weather = w;
+  } catch (e) {
+    weatherErr = e.message || "連線失敗";
+  }
+  drawMapFlights(); renderTopbar(); renderPanel();
 }
 
 // 清掉上次查詢失敗的定期班表、小三通船班；下次畫面需要時會自動重查（成功的不動）
@@ -426,7 +457,8 @@ function renderTopbar() {
       ${o.wind != null && o.wind !== "-99" ? `<span class="item">風速 <b>${esc(o.wind)}</b> 公尺/秒</span>` : ""}
       ${o.visibility_desc && o.visibility_desc !== "-99" ? `<span class="item">能見度 <b>${esc(o.visibility_desc)}</b> 公里</span>` : ""}`;
   } else {
-    h += `<span class="item muted">暫無金門觀測資料</span>`;
+    const err = (state.errors || {}).obs;  // 金門觀測抓不到：說明並附重試
+    h += err ? `<span class="item muted">金門觀測暫時取不到</span>${retryBtn("status")}` : `<span class="item muted">暫無金門觀測資料</span>`;
   }
   // 預報第一個時段：例如「今天白天 陰天 18–22° 降雨 20%」
   if (fc[0]) h += `<span class="item">${esc(slotLabel(fc[0].start))} ${esc(fc[0].wx)} ${esc(fc[0].min_t)}–${esc(fc[0].max_t)}° 降雨 <b>${esc(fc[0].pop)}%</b></span>`;
@@ -452,7 +484,17 @@ function renderTopbar() {
     }
     more += `</div>`;
   }
-  $("nowMore").innerHTML = more || `<p class="muted">預報載入中…</p>`;
+  const fcErr = (state.errors || {}).forecast || weatherErr || (weather && (weather.errors || {}).county_fcst);
+  // 沒有預報可以顯示時，分清楚是抓不到、已載入但沒有資料，還是還在載入
+  if (!more) more = fcErr ? failHtml("預報", fcErr, "status")
+    : weather ? `<p class="muted">目前沒有預報資料</p>` : `<p class="muted">預報載入中…</p>`;
+  // 預報資料時間：縣市預報來自 /api/weather，逐時預報來自 /api/status
+  const fm = (state.meta || {}).forecast;
+  const times = [weather && weather.forecast_updated && `縣市預報 ${dataTime(weather.forecast_updated)}`,
+                 fm && fm.updated && `逐時預報 ${dataTime(fm.updated)}`].filter(Boolean);
+  const stale = (weather && weather.stale) || (fm && fm.stale);
+  if (times.length) more += `<div class="muted">預報資料時間：${times.join("、")}${stale ? "（最新一次更新失敗，這是較早的資料）" : ""}</div>`;
+  $("nowMore").innerHTML = more;
 }
 
 // ---------- 航班總覽頁：金門霧況與停飛風險 ----------
@@ -469,7 +511,8 @@ function renderFog() {
       <span class="item">${esc(o.weather)} <b>${esc(o.temp)}°</b></span>
       <span class="item">濕度 <b>${esc(o.humidity)}%</b></span>`;
   } else {
-    h += `<span class="item muted">暫無金門觀測資料</span>`;
+    const err = (state.errors || {}).obs;  // 金門觀測抓不到：說明並附重試
+    h += err ? `<span class="item muted">金門觀測暫時取不到</span>${retryBtn("status")}` : `<span class="item muted">暫無金門觀測資料</span>`;
   }
   h += `<span class="item">${fog}</span>`;
   if (o) h += `<span class="muted">氣象署金門站 ${hm(o.time)} 觀測</span>`;
@@ -551,9 +594,12 @@ function renderHome() {
       <div class="stat ${s.delayed ? "warn" : ""}"><b>${s.delayed}</b>延誤</div>
       <div class="stat ${s.cancelled ? "bad" : ""}"><b>${s.cancelled}</b>取消</div>`;
     const src = (state.meta || {})[kind];
-    $("flightSrc").textContent = src && src.source ? `來源：${src.source}` + (src.source === "TDX" ? "（官網暫時無法讀取）" : "") : "";
+    // 來源＋資料時間，例如「來源：金門航空站 · 資料時間 08:00」
+    $("flightSrc").textContent = [src && src.source ? `來源：${src.source}` + (src.source === "TDX" ? "（官網暫時無法讀取）" : "") : "",
+      src ? timeNote(src.updated, src.stale) : ""].filter(Boolean).join(" · ");
     const rows = state[kind].filter((f) => match(f) && !(hidePast && f.status === "done"));
-    $("flights").innerHTML = rows.map((f) => flightRow(f, kind)).join("") || `<p class="muted">沒有符合的航班</p>`;
+    $("flights").innerHTML = rows.map((f) => flightRow(f, kind)).join("")
+      || emptyFlightsHtml(state[kind], kind, label, q, hidePast, (state.errors || {})[kind], "status");
     renderTracked();
     return;
   }
@@ -571,9 +617,10 @@ function renderHome() {
   }
   if (sc.error) {
     $("stats").innerHTML = "";
-    $("flights").innerHTML = `<p class="alert">無法取得 ${esc(label)} 的班表：${esc(sc.error)}</p>`;
+    $("flights").innerHTML = failHtml(`${label} 的班表`, sc.error, "schedule|" + day);
     return;
   }
+  $("flightSrc").textContent = ["來源：航空公司定期班表", timeNote(sc.updated, sc.stale)].filter(Boolean).join(" · ");
   if (sc.last_date && day > sc.last_date) {  // 還沒公布
     $("stats").innerHTML = "";
     $("flights").innerHTML = `<p class="alert">航空公司目前只公布到 ${esc(dayLabel(sc.last_date))} 的班表，${esc(label)} 還查不到，請過幾天再來看。</p>`;
@@ -587,7 +634,17 @@ function renderHome() {
     <div class="stat"><b>${new Set([...sc.departures, ...sc.arrivals].map((f) => f.airline)).size}</b>家航空公司</div>`;
   const rows = sc[kind].filter(match).slice().sort((a, b) => a.scheduled.localeCompare(b.scheduled));
   $("flights").innerHTML = `<p class="muted">${esc(label)}是航空公司公布的<b>定期班表</b>（不含加班機，也沒有延誤、取消等即時狀態）。出發當天再回來看最新狀況。</p>`
-    + (rows.map((f) => flightRow(f, kind)).join("") || `<p class="muted">沒有符合的航班</p>`);
+    + (rows.map((f) => flightRow(f, kind)).join("") || emptyFlightsHtml(sc[kind], kind, label, q, false));
+}
+
+// 航班表空的時候說清楚是哪一種：資料取不到、這天沒有班次、搜尋找不到、都已起飛被隱藏
+function emptyFlightsHtml(list, k, label, q, hidePast, err, retry) {
+  const word = k === "departures" ? "離境" : "抵達";
+  if (!list.length && err) return failHtml(`${label}的${word}航班資料`, err, retry);
+  if (!list.length) return `<p class="muted">${esc(label)}沒有${word}航班。</p>`;
+  if (q) return `<p class="muted">沒有符合「${esc($("search").value.trim())}」的${word}航班。</p>`;
+  if (hidePast) return `<p class="muted">${esc(label)}的${word}航班都已${k === "departures" ? "起飛" : "抵達"}，取消勾選「隱藏已起飛」就能看到。</p>`;
+  return `<p class="muted">沒有符合的航班。</p>`;
 }
 
 // 一班航班的一列（面板窄，所以用兩行的清單代替表格）
@@ -683,7 +740,7 @@ function renderAirport(code) {
       return bindAirportView();
     }
     if (sc.error) {
-      $("airportView").innerHTML = h + `<p class="alert">無法取得 ${esc(label)} 的班表：${esc(sc.error)}</p>`;
+      $("airportView").innerHTML = h + failHtml(`${label} 的班表`, sc.error, "schedule|" + day);
       return bindAirportView();
     }
     dep = sc.departures.filter((f) => f.airport === code);
@@ -698,6 +755,9 @@ function renderAirport(code) {
     note = `<p class="muted">${esc(label)}是航空公司公布的<b>定期班表</b>（不含加班機，也沒有即時狀態）。出發當天再回來看延誤、取消。</p>`;
   }
   const word = day === today ? "" : "表定 ";
+  // 今天的即時航班抓不到時先說明，免得把空的航班表誤認為「沒有班次」
+  const errs = day === today ? ["departures", "arrivals"].map((k) => (state.errors || {})[k]).filter(Boolean) : [];
+  if (errs.length) h += failHtml("今天的航班資料", errs[0], "status");
   h += note;
   h += bookingHtml(dep, arr, short, label);
   h += flightGroup("departures", `金門 → ${short}`, dep, `${label} ${word}`, day === today);
@@ -934,10 +994,10 @@ async function loadSchedule(day) {
 
 // 航點天氣：即時觀測（氣象署局屬測站）＋縣市 36 小時預報
 function weatherHtml(code, short) {
-  if (!weather) return `<p class="muted">天氣資料載入中…</p>`;
+  if (!weather) return weatherErr ? failHtml("天氣資料", weatherErr, "weather") : `<p class="muted">天氣資料載入中…</p>`;
   const w = weather.airports[code];
   if (!w) return `<p class="muted">沒有${esc(short)}的天氣資料</p>`;
-  let h = `<h3>🌤️ ${esc(short)}天氣</h3>`;
+  let h = `<h3>🌤️ ${esc(short)}天氣</h3>`, failed = false;  // failed：已經顯示過「暫時取不到」和重試
   const o = w.obs;
   if (o) {
     h += `<div class="wx">
@@ -947,14 +1007,29 @@ function weatherHtml(code, short) {
       <div><b>${esc(o.humidity)}%</b>濕度</div></div>
       <div class="muted">氣象署${esc(o.station)}站 ${hm(o.time)} 觀測（離機場最近、有能見度觀測的局屬測站）</div>`;
   } else {
-    h += `<p class="muted">暫時無法取得即時觀測</p>`;
+    const err = (weather.errors || {}).airport_obs;
+    failed = failed || !!err;
+    h += err ? failHtml("即時觀測", err, "weather") : `<p class="muted">這個機場附近沒有可用的即時觀測</p>`;
   }
   if (w.forecast.length) {
     h += `<div class="fc">${w.forecast.map((f) => `<div><b>${esc(slotLabel(f.start))}</b>${esc(f.wx)}<br>
       ${esc(f.min_t)}–${esc(f.max_t)}°　降雨 ${esc(f.pop)}%</div>`).join("")}</div>
       <div class="muted">${esc(w.county)} 36 小時預報</div>`;
+  } else {
+    const err = (weather.errors || {}).county_fcst;
+    failed = failed || !!err;
+    h += err ? failHtml("天氣預報", err, "weather") : `<p class="muted">${esc(w.county || short)}目前沒有預報資料</p>`;
   }
-  return h;
+  return h + `<div class="muted">${weatherNote(!failed)}</div>`;  // 上面已有重試按鈕就不再重複
+}
+
+// 天氣資料的取得時間；伺服器沿用舊資料，或這次重抓失敗、畫面還是上次的資料時，加註並給重試
+function weatherNote(withRetry = true) {
+  if (!weather) return "";
+  const parts = [weather.updated && `觀測 ${dataTime(weather.updated)}`, weather.forecast_updated && `預報 ${dataTime(weather.forecast_updated)}`].filter(Boolean);
+  const stale = weather.stale || weatherErr || (weather.errors || {}).weather;
+  return (parts.length ? `天氣資料時間：${parts.join("、")}` : "")
+    + (stale ? `（最新一次更新失敗，這是較早的資料）${withRetry ? retryBtn("weather") : ""}` : "");
 }
 
 // 預報時段的名稱：今天白天、今晚、明天凌晨…
@@ -1899,11 +1974,15 @@ async function loadFerry(day) {
 
 // 某天的航班（今天用官網即時資料，其他天用定期班表）；還在載入回傳 null
 function flightsOn(day, k) {
-  if (day === state.now.slice(0, 10)) return state[k].filter((f) => f.date === day);
+  if (day === state.now.slice(0, 10)) {
+    const list = state[k].filter((f) => f.date === day);
+    const err = (state.errors || {})[k];
+    return !list.length && err ? { error: err, retry: "status" } : list;  // 抓不到不能當成「沒有航班」
+  }
   const sc = sched[day];
   if (!sc) { loadSchedule(day); return null; }
   if (sc.loading) return null;
-  if (sc.error) return { error: sc.error };
+  if (sc.error) return { error: sc.error, retry: "schedule|" + day };
   if (sc.last_date && day > sc.last_date) return { error: `航空公司目前只公布到 ${dayLabel(sc.last_date)} 的班表` };
   return sc[k];
 }
@@ -1913,7 +1992,7 @@ function shipsOn(day, routeId) {
   const d = ferryShips[day];
   if (!d) { loadFerry(day); return null; }
   if (d.loading) return null;
-  if (d.error) return { error: d.error };
+  if (d.error) return { error: d.error, retry: "ferry|" + day };
   const r = d.routes.find((x) => x.route_id === routeId);
   if (!r) return { error: "沒有這條航線的資料" };
   if (r.status === "not_published") return { error: `航港局還沒公布 ${+day.slice(5, 7)} 月的小三通船班表，請過幾天再查`, route: r };
@@ -2025,13 +2104,14 @@ function ferryGoHtml() {
   const sh = shipsOn(day, F.route);
   let h = `<div class="ferry-sec"><h3>① 去程　${local ? "金門" : `${esc(ap.name.replace("機場", ""))} ✈️ 金門`} ⛴️ ${portShort(F.route)}（${esc(dayLabel(day))}）</h3>`;
   if (!sh) return h + `<p class="muted">載入船班中…</p></div>`;
-  if (sh.error) return h + `<p class="alert">${esc(sh.error)}</p>${pdfLink(sh.route)}</div>`;
+  if (sh.error) return h + ferryErrHtml(sh, "船班資料") + `</div>`;
   const route = sh.route;
+  if (!route.outbound.length) return h + `<p class="alert">這天沒有從金門開出的船班。</p><div class="muted">${shipSource(route)}</div></div>`;
   h += shipLine(route, route.outbound, "金門開船");
   if (local) return h + localGoHtml(day, route) + `</div>`;
   const opts = goOptions(day, route);
   if (!opts) return h + `<p class="muted">載入航班中…</p></div>`;
-  if (opts.error) return h + `<p class="alert">${esc(opts.error)}</p></div>`;
+  if (opts.error) return h + ferryErrHtml(opts, "航班班表") + `</div>`;
   if (!opts.length) return h + `<p class="alert">這天沒有${esc(ap.name)}飛金門的航班。</p></div>`;
   // 推薦：最早到對岸的；同一班船的話，選最晚起飛的（少等一點）；已經起飛的不算
   const usable = (o) => o.ship && !o.late;
@@ -2071,12 +2151,13 @@ function ferryBackHtml() {
   const sh = shipsOn(day, F.route);
   let h = `<div class="ferry-sec"><h3>② 回程　${portShort(F.route)} ⛴️ 金門${local ? "" : ` ✈️ ${esc(ap.name.replace("機場", ""))}`}（${esc(dayLabel(day))}）</h3>`;
   if (!sh) return h + `<p class="muted">載入船班中…</p></div>`;
-  if (sh.error) return h + `<p class="alert">${esc(sh.error)}</p>${pdfLink(sh.route)}</div>`;
+  if (sh.error) return h + ferryErrHtml(sh, "船班資料") + `</div>`;
   const route = sh.route;
+  h += `<div class="muted">${shipSource(route)}</div>`;
   if (local) return h + localBackHtml(day, route) + `</div>`;
   const opts = backOptions(day, route);
   if (!opts) return h + `<p class="muted">載入航班中…</p></div>`;
-  if (opts.error) return h + `<p class="alert">${esc(opts.error)}</p></div>`;
+  if (opts.error) return h + ferryErrHtml(opts, "航班班表") + `</div>`;
   if (!opts.length) return h + `<p class="alert">這天沒有回金門的船班。</p></div>`;
   // 推薦：最早回到臺灣的；同一班飛機的話，選最晚開的船（在對岸多待一點）；已經開走的船不算
   const usable = (o) => o.f && !o.late;
@@ -2202,8 +2283,14 @@ function foldMissed(opts, ok, card, word) {
 // 一整天的船班時刻（小標籤）＋票價
 function shipLine(route, list, word) {
   return `<div class="muted">${esc(word)} ${list.length} 班：${list.map((s) => `<span class="eta" title="${esc(s.ship)}">${s.time}</span>`).join("")}</div>
-    <div class="muted">票價：${esc(route.price || "請洽船公司")}${pdfLink(route)}</div>`;
+    <div class="muted">票價：${esc(route.price || "請洽船公司")}${pdfLink(route)}</div>
+    <div class="muted">${shipSource(route)}</div>`;
 }
+// 船班的資料來源與時間：航港局哪個月的公告、什麼時候下載的
+const shipSource = (route) => route.month
+  ? `資料來源：航港局 ${+route.month.slice(5)} 月船班公告${route.fetched ? `（${+route.fetched.slice(5, 7)}/${+route.fetched.slice(8, 10)} 下載）` : ""}` : "";
+// 船班或航班班表查不到：連線、伺服器的問題給重試；還沒公布、船班異動照原本說明並附 PDF
+const ferryErrHtml = (x, what) => x.retry ? failHtml(what, x.error, x.retry) : `<p class="alert">${esc(x.error)}</p>${pdfLink(x.route)}`;
 const pdfLink = (route) => (route && route.pdf ? `　<a href="${esc(route.pdf)}" target="_blank" rel="noopener">航港局船班表 PDF ↗</a>` : "");
 
 // 地圖：臺灣機場 ✈️ 金門機場 🚕 水頭碼頭 ⛴️ 對岸碼頭
@@ -2934,6 +3021,19 @@ $("panel").addEventListener("click", (e) => {
   renderPanel();
 });
 $("refreshBtn").addEventListener("click", load);
+// 🔄 重試：只重查失敗的那一項（側欄和上方天氣列都會用到，所以掛在整份文件上）
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-retry]");
+  if (!b) return;
+  const [what, day] = b.dataset.retry.split("|");
+  b.disabled = true;
+  b.textContent = "重新查詢中…";
+  if (what === "status") return load();
+  if (what === "weather") return loadWeather();
+  if (what === "schedule") delete sched[day];   // 清掉失敗紀錄，重畫時會自動重查
+  if (what === "ferry") delete ferryShips[day];
+  renderPanel();
+});
 $("notifyBtn").addEventListener("click", async () => {
   if (!("Notification" in window)) return notify("無法通知", "這個瀏覽器不支援通知");
   const p = await Notification.requestPermission();

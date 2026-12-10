@@ -146,7 +146,8 @@ def day_schedule(route_id, day):
     r = month["routes"].get(route_id)
     if not r:
         return None, None
-    return r["days"].get(day.strftime("%Y-%m-%d")), {**r, "source": month["source"]}
+    # fetched：這份船班表是什麼時候從航港局下載的，前端顯示成資料時間
+    return r["days"].get(day.strftime("%Y-%m-%d")), {**r, "source": month["source"], "fetched": month.get("fetched")}
 
 
 def today_schedule(route_id, now):

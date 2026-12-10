@@ -575,6 +575,8 @@ def api_ferry(query):
             "outbound": (sched or {}).get("outbound", []),   # 金門（水頭）開船時間
             "inbound": (sched or {}).get("inbound", []),     # 對岸開回金門的開船時間
             "phones": (month or {}).get("phones", []), "pdf": (month or {}).get("pdf"),
+            # 船班表是哪個月的公告、什麼時候下載的（前端顯示資料來源與時間）
+            "month": (month or {}).get("month"), "fetched": (month or {}).get("fetched"),
         })
     return {"date": day.isoformat(), "routes": out, "errors": errors}
 
@@ -625,8 +627,11 @@ def api_weather():
     for code, a in airports.items():
         out[code] = {"obs": by_station.get(a.get("station")), "county": a.get("county"),
                      "forecast": by_county.get(a.get("county"), [])}
+    # updated：觀測資料取得時間；forecast_updated：預報取得時間；stale：有一項是重抓失敗後沿用的舊資料
     return {"airports": out, "errors": errors,
-            "updated": (obs_meta or {}).get("updated")}
+            "updated": (obs_meta or {}).get("updated"),
+            "forecast_updated": (fc_meta or {}).get("updated"),
+            "stale": any(m and m.get("stale") for m in (obs_meta, fc_meta))}
 
 
 # ---------- 降落後的路線規劃（TDX MaaS 路線規劃） ----------
@@ -1032,7 +1037,8 @@ def api_schedule(query):
         key = (r["FlightNumber"], r["DepartureAirportID"], r["ArrivalAirportID"])
         if key not in best or r["ScheduleStartDate"] > best[key]["ScheduleStartDate"]:
             best[key] = r
-    result = {"date": text, "departures": [], "arrivals": [], "updated": meta["updated"],
+    # stale：重抓失敗、沿用較早下載的班表
+    result = {"date": text, "departures": [], "arrivals": [], "updated": meta["updated"], "stale": meta["stale"],
               "last_date": max((r.get("ScheduleEndDate", "") for r in rows), default="")}
     for r in best.values():
         kind = "departures" if r["DepartureAirportID"] == "KNH" else "arrivals"
