@@ -55,7 +55,7 @@ const nextLink = document.querySelector('[data-reader-next]');
 if (prev) { prevLink.href = link(prev); prevLink.textContent = `上一章：${prev.label} ${prev.title}`; } else prevLink.remove();
 if (next) { nextLink.href = link(next); nextLink.textContent = `下一章：${next.label} ${next.title}`; } else nextLink.remove();
 
-document.title = `${chapter.label} ${chapter.title}｜${bookId} ${book.title}｜黃信惟的軟工作業`;
+document.title = `${chapter.label} ${chapter.title}｜${bookId} ${book.title}｜黃信惟的現代軟體工程作業`;
 const path = `${book.dir}/${chapter.file}.md`;
 source.innerHTML = '這一章直接讀自 GitHub 上的 <a></a>。';
 source.querySelector('a').href = REPO_TREE + path;
