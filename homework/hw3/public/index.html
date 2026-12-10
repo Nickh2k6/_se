@@ -1699,11 +1699,12 @@ function drawJourney(fitAll) {
 // ---------- 🚌 島上交通：在地圖上選起點、終點，規劃大眾運輸 ----------
 // next：下次點地圖要設定哪一個（起點 from／終點 to）
 // mode：depart＝幾點出發、arrive＝幾點前要到；time：使用者選的「時:分」（空的＝現在出發）
-// day：指定哪一天（從小三通頁帶過來的日期；空的＝今天，比現在早的時間當成明天）
+// day：指定哪一天（日期欄位選的，或從小三通頁帶過來的；空的＝今天）
 let trip = { from: null, to: null, next: "from", mode: "depart", time: "", day: "", result: null, loading: false,
              error: null, pick: 0, rt: {}, locating: false };
 let tripToken = 0;     // 每次查路線加一，晚回來的舊結果就丟掉
 let kmPlaces = null;   // 可以搜尋的金門地點（公車站牌，/api/places），第一次打開島上交通才載入
+let kmSpots = [];      // 金門的景點、旅宿（TDX 觀光資料，跟站牌一起載入）；抓不到時 kmSpots.error 有原因
 let placeQuery = "";   // 搜尋框目前的文字
 let placeHits = [];    // 目前列出的搜尋結果
 
@@ -1715,6 +1716,8 @@ function loadPlaces() {
   fetch("/api/places").then((r) => r.json()).then((d) => {
     kmPlaces = d.places || [];
     if (d.error) kmPlaces.error = d.error;
+    kmSpots = d.spots || [];
+    if ((d.errors || {}).spots) kmSpots.error = d.errors.spots;
     renderPlaceHits();
   }).catch(() => { kmPlaces = Object.assign([], { error: "連不上伺服器" }); renderPlaceHits(); });
 }
@@ -1722,31 +1725,42 @@ function loadPlaces() {
 // 比對用：台→臺、去掉空白和括號裡的說明
 const placeKey = (s) => String(s || "").replace(/台/g, "臺").replace(/\s/g, "");
 
-// 搜尋：常用地點＋公車站牌；名字開頭就對到的、常用地點、名字短的排前面，最多 8 個
+// 搜尋：常用地點＋景點＋旅宿＋公車站牌，名字或地址（景點、旅宿才有）都能找，最多 8 個
+// 排序：名字對到的優先（名字開頭對到的最前面），地址對到的排後面；同樣的話常用地點優先、名字短的優先
 function searchPlaces(q) {
   const k = placeKey(q);
   if (!k) return [];
   const common = tripPlaces().map((p) => ({ ...p, kind: "常用地點" }));
   const names = new Set(common.map((p) => p.name));
+  const spots = kmSpots.filter((p) => !names.has(p.name));
+  spots.forEach((p) => names.add(p.name));
   const stops = (kmPlaces || []).filter((p) => !names.has(p.name)).map((p) => ({ ...p, kind: "公車站牌" }));
-  return [...common, ...stops]
-    .map((p) => ({ p, at: placeKey(p.name).indexOf(k) }))
-    .filter((x) => x.at >= 0)
-    .sort((a, b) => (a.at > 0) - (b.at > 0)                                  // 名字開頭就對到的優先
-      || (a.p.kind !== "常用地點") - (b.p.kind !== "常用地點")               // 再來是常用地點
+  const rank = (p) => {                 // 0＝名字開頭對到、1＝名字中間對到、2＝地址對到、-1＝沒對到
+    const at = placeKey(p.name).indexOf(k);
+    if (at >= 0) return at === 0 ? 0 : 1;
+    return p.address && placeKey(p.address).includes(k) ? 2 : -1;
+  };
+  return [...common, ...spots, ...stops]
+    .map((p) => ({ p, r: rank(p) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r
+      || (a.p.kind !== "常用地點") - (b.p.kind !== "常用地點")
       || a.p.name.length - b.p.name.length)
     .slice(0, 8).map((x) => x.p);
 }
+const PLACE_ICON = { 常用地點: "⭐", 景點: "🏞️", 旅宿: "🛏️", 公車站牌: "🚏" };
 
 // 搜尋結果的 HTML；第一個加底色，表示按 Enter 會選它
 function placeHitsHtml() {
   if (!placeQuery.trim()) return "";
   placeHits = searchPlaces(placeQuery);
+  // 景點、旅宿清單抓不到時提醒（站牌照樣能搜）
+  const spotNote = kmSpots.error ? `<div class="muted">景點、旅宿清單暫時取不到，目前只能搜公車站牌和常用地點。</div>` : "";
   if (placeHits.length) return placeHits.map((p, i) => `<button data-tsearch="${i}" class="${i ? "" : "first"}">
-      ${p.kind === "常用地點" ? "⭐" : "🚏"} ${esc(p.name)} <span class="muted">${p.kind}</span></button>`).join("");
+      ${PLACE_ICON[p.kind] || "📍"} ${esc(p.name)} <span class="muted">${p.kind}${p.address ? "・" + esc(p.address) : ""}</span></button>`).join("") + spotNote;
   if (kmPlaces && kmPlaces.loading) return `<div class="muted">地點清單載入中…</div>`;
   if (kmPlaces && kmPlaces.error) return `<p class="muted">地點清單載入失敗（${esc(kmPlaces.error)}），請直接在地圖上點。</p>`;
-  return `<p class="muted">找不到「${esc(placeQuery)}」。地點以金門公車站牌的名字為主（例如莒光樓、翟山坑道、沙美老街），可以試試附近的村名，或直接在地圖上點。</p>`;
+  return `<p class="muted">找不到「${esc(placeQuery)}」。可以搜景點、旅宿的名稱或地址（例如：莒光樓、民生路），或公車站牌、村名；一般住家地址找不到時，請直接在地圖上點。</p>` + spotNote;
 }
 
 // 打字時只更新結果清單，不重畫整個側欄（重畫會讓輸入框失去焦點）
@@ -1778,14 +1792,21 @@ function tripPlaces() {
   return knh ? [{ name: "金門機場", lat: knh.lat, lng: knh.lng }, ...(knh.places || [])] : [];
 }
 
-// 使用者選的時間 → 「YYYY-MM-DDTHH:MM」；比現在早的時間當成明天
+// 規劃哪一天：日期欄位選的那天；沒選或是已經過去的日期就是今天
+function tripDay() {
+  const today = twNow().slice(0, 10);
+  return trip.day && trip.day > today ? trip.day : today;
+}
+
+// 使用者選的日期＋時間 →「YYYY-MM-DDTHH:MM」；沒選時間＝現在出發
+// 選了已經過去的時間就改用現在（不再自動跳到明天），畫面上會提醒（tripPast）
 function tripWhen() {
   const now = twNow();
   if (!trip.time) return now;
-  if (trip.day && trip.day > now.slice(0, 10)) return `${trip.day}T${trip.time}`;
-  const iso = `${now.slice(0, 10)}T${trip.time}`;
-  return iso < now ? `${addDays(now.slice(0, 10), 1)}T${trip.time}` : iso;
+  const iso = `${tripDay()}T${trip.time}`;
+  return iso < now ? now : iso;
 }
+const tripPast = () => !!trip.time && `${tripDay()}T${trip.time}` < twNow();
 
 // 在不在金門（大金門＋小金門）附近：兩點都在才估計程車（臺灣各縣市費率不同）
 const inKinmen = (pt) => pt.lat > 24.35 && pt.lat < 24.56 && pt.lng > 118.15 && pt.lng < 118.5;
@@ -1804,7 +1825,7 @@ async function planTrip() {
     const km = kmBetween(t.from, t.to);
     if (km > MAX_KM) t.error = `兩個地點相距約 ${Math.round(km)} 公里，不在同一個地區，沒辦法用大眾運輸規劃`;
     else if (km < 0.2) t.error = "起點和終點太近了，走路就到";
-    else t.loading = true;
+    else t.loading = !(t.mode === "arrive" && tripPast());  // 「幾點前到」已經過了就不查，畫面上有提醒
   }
   renderPanel();
   if (!t.loading) return;
@@ -1848,17 +1869,21 @@ function renderTrip() {
     <div class="muted">搜尋地點，或在地圖上點兩下：先點起點、再點終點。要改哪一個，先點下面那一格。</div>
     <div class="trip-pts">${pt("from")}${pt("to")}<button class="trip-swap" data-tswap="1" title="起點、終點對調">⇅</button></div>
     <input id="placeSearch" class="place-search" type="search" autocomplete="off" value="${esc(placeQuery)}"
-      placeholder="🔍 搜尋${TRIP_NAME[t.next]}：景點、村名或公車站牌（例如：莒光樓）">
+      placeholder="🔍 搜尋${TRIP_NAME[t.next]}：景點、旅宿、地址或公車站牌（例如：莒光樓）">
     <div id="placeHits" class="place-hits">${placeHitsHtml()}</div>
     <div class="muted">常用地點（設成目前選的「${TRIP_NAME[t.next]}」）：</div>
     <div class="presets">${places}<button data-tlocate="1">${t.locating ? "定位中…" : "📍 目前位置"}</button></div>
     <div class="trip-time">
       <button data-tnow="1" class="${!t.time ? "on" : ""}">現在出發</button>
+      <input type="date" data-trip="day" value="${tripDay()}" min="${twNow().slice(0, 10)}" max="${addDays(twNow().slice(0, 10), 90)}" title="哪一天">
       <select data-trip="mode"><option value="depart" ${t.mode === "depart" ? "selected" : ""}>出發時間</option>
         <option value="arrive" ${t.mode === "arrive" ? "selected" : ""}>幾點前到</option></select>
       <input type="time" data-trip="time" value="${esc(t.time)}">
-      ${t.time ? `<span class="muted">${esc(whenText(when))} ${t.mode === "arrive" ? "前到" : "出發"}</span>` : ""}
+      ${t.time && !tripPast() ? `<span class="muted">${esc(whenText(when))} ${t.mode === "arrive" ? "前到" : "出發"}</span>` : ""}
     </div>`;
+  // 選的時間已經過了：說清楚會怎麼處理，不再默默改成明天
+  if (tripPast()) h += `<p class="alert">⚠️ ${esc(whenText(`${tripDay()}T${t.time}`))} 已經過了，${t.mode === "arrive"
+    ? "來不及在這個時間前到。請改晚一點的時間，或" : "會改成現在出發；"}要查明天請把日期改成明天。</p>`;
 
   if (!t.from || !t.to) h += `<p class="muted">選好起點和終點就會列出大眾運輸怎麼走。</p>`;
   else if (t.loading) h += `<p class="muted">規劃中…（查詢交通部 TDX，可能要幾秒）</p>`;
@@ -2901,6 +2926,8 @@ $("panel").addEventListener("change", (e) => {
   const tk = e.target.dataset && e.target.dataset.trip;
   if (tk) {                              // 島上交通：出發／抵達、時間
     trip[tk] = e.target.value;
+    // 選了以後的日期但還沒選時間：先帶 08:00，免得變成「現在出發」卻是別天
+    if (tk === "day" && trip.day > twNow().slice(0, 10) && !trip.time) trip.time = "08:00";
     if (trip.mode === "arrive" && !trip.time) return renderPanel();  // 「幾點前到」要先選時間
     return planTrip();
   }

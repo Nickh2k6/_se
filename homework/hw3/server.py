@@ -52,7 +52,7 @@ TTL = {"dep": 120, "arr": 120, "obs": 600, "fog": 600, "fcst": 1800, "bus_eta": 
 MAX_STALE = {"dep": 1800, "arr": 1800, "kma_dep": 1800, "kma_arr": 1800,
              "obs": 3600, "fog": 3600, "fcst": 6 * 3600, "bus_eta": 300, "ship_routes": 7 * 86400,
              "airport_obs": 3600, "county_fcst": 6 * 3600, "air_sched": 7 * 86400,
-             "kinmen_places": 30 * 86400}
+             "kinmen_places": 30 * 86400, "kinmen_spots": 30 * 86400}
 
 
 # ---------- 設定 ----------
@@ -1001,10 +1001,34 @@ def fetch_kinmen_places():
     return places
 
 
+def fetch_kinmen_spots():
+    """抓 TDX 觀光資料裡金門的景點、旅宿 → [{name, lat, lng, address, kind}]，沒有座標的略過。"""
+    out = []
+    for path, key, kind in (("/v2/Tourism/ScenicSpot/KinmenCounty", "ScenicSpotName", "景點"),
+                            ("/v2/Tourism/Hotel/KinmenCounty", "HotelName", "旅宿")):
+        rows = tdx(path, **{"$select": f"{key},Address,Position", "$top": "5000"})
+        for r in rows or []:
+            name = (r.get(key) or "").strip()
+            pos = r.get("Position") or {}
+            if not name or pos.get("PositionLat") is None or pos.get("PositionLon") is None:
+                continue
+            out.append({"name": name, "lat": round(pos["PositionLat"], 6), "lng": round(pos["PositionLon"], 6),
+                        "address": (r.get("Address") or "").strip(), "kind": kind})
+    if not out:
+        raise ValueError("TDX 沒有金門的景點、旅宿資料")
+    out.sort(key=lambda p: p["name"])
+    return out
+
+
 def api_places():
-    """/api/places → 金門可以搜尋的地點（公車站牌）。"""
+    """/api/places → 金門可以搜尋的地點：公車站牌（places）＋景點、旅宿（spots）。
+
+    兩份清單分開抓：其中一份抓不到時，另一份照樣回傳，錯誤寫在 errors 裡。
+    """
     places, meta = cached("kinmen_places", PLACES_TTL, fetch_kinmen_places)
-    return {"places": places, "meta": meta}
+    errors = {}
+    spots, _ = safe("spots", lambda: cached("kinmen_spots", PLACES_TTL, fetch_kinmen_spots), errors)
+    return {"places": places, "meta": meta, "spots": spots or [], "errors": errors}
 
 
 # ---------- 未來日期的航班（TDX 定期航班時刻表） ----------
