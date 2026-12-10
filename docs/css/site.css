@@ -218,3 +218,15 @@ html:not(.js) .galaxy__toggle, .galaxy:not(.is-3d) .galaxy__toggle { display: no
 .gallery__tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-bottom: var(--space-md); }
 .gallery__tabs .term__pick[aria-selected="true"] { background: var(--color-paper-3); border-color: var(--color-accent); color: var(--color-ink); }
 .gallery:not(.is-tabbed) .gallery__panel + .gallery__panel { margin-top: var(--space-2xl); }
+
+/* ---------- hw3 light rules: name on the left, condition on the right ---------- */
+.levels { margin: 0; }
+.levels__row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-lg); padding-block: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+.levels__name { font-weight: 700; color: var(--color-muted); }
+.levels__name--ok { color: var(--color-book); }
+.levels__name--watch { color: var(--color-accent); }
+.levels__name--warn { color: var(--color-web); }
+.levels__name--stop { color: var(--color-error-on-dark); }
+.levels dd { margin: 0; color: var(--color-ink-2); }
+.hw-aside { margin-top: var(--space-2xl); color: var(--color-ink-2); }
+@media (max-width: 40rem) { .levels__row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); } }
