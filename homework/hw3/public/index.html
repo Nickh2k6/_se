@@ -286,7 +286,7 @@
       <div class="tabs">
         <button data-kind="departures" class="on">離境</button>
         <button data-kind="arrivals">抵達</button>
-        <input id="search" placeholder="搜尋航班號" size="10">
+        <input id="search" placeholder="搜尋航班號或機場" size="14">
         <label class="muted" id="hidePastWrap"><input type="checkbox" id="hidePast"> 隱藏已起飛</label>
       </div>
       <div id="flights"></div>
@@ -538,8 +538,10 @@ function renderHome() {
   $("homeDates").innerHTML = dateBarHtml(today, day, "📅 看哪天的航班");
   $("flightTitle").textContent = isToday ? "今日航班" : `${label} 的航班`;
   $("hidePastWrap").style.display = isToday ? "" : "none";  // 未來的日期沒有「已起飛」
-  const q = $("search").value.replace(/\s/g, "").toUpperCase(), hidePast = $("hidePast").checked;
-  const match = (f) => !q || f.flight.replace(/\s/g, "").includes(q);
+  // 搜尋：航班號、機場名稱或代碼、航空公司都能找；去掉空白、不分大小寫，「台」「臺」視為同一字
+  const norm = (s) => String(s || "").replace(/\s/g, "").replace(/台/g, "臺").toUpperCase();
+  const q = norm($("search").value), hidePast = $("hidePast").checked;
+  const match = (f) => !q || [f.flight, f.airport_name, f.airport, f.airline].some((s) => norm(s).includes(q));
 
   if (isToday) {               // 今天：官網即時資料（有延誤、取消、加班機）
     const s = state.analysis.stats;
