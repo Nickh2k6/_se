@@ -8,7 +8,7 @@
 
 ## Lean 語法與基礎
 
-- [第 0 章　如何建置與執行 Minilib](./chapters/000-RunMinilib.md)
+- [第 0 章　在 VS Code 建置 Minilib、檢查證明](./chapters/000-RunMinilib.md)
 - [第 1 章　Lean 4 語法入門：讀懂 Minilib 需要的一切](./chapters/001-LeanSyntax.md)
 - [第 2 章　Logic：命題邏輯與一階邏輯的最小核心](./chapters/002-Logic.md)
 - [第 3 章　Algebra：么半群、群、環、域的公理與基本定理](./chapters/003-Algebra.md)

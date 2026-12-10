@@ -574,7 +574,10 @@ function renderHome() {
     <div class="stat"><b>${places.size}</b>個航點</div>
     <div class="stat"><b>${new Set([...sc.departures, ...sc.arrivals].map((f) => f.airline)).size}</b>家航空公司</div>`;
   const rows = sc[kind].filter(match).slice().sort((a, b) => a.scheduled.localeCompare(b.scheduled));
+  const bookingLinks = bookingLinksHtml(sc[kind], "查詢機位");
   $("flights").innerHTML = `<p class="muted">${esc(label)}是航空公司公布的<b>定期班表</b>（不含加班機，也沒有延誤、取消等即時狀態）。出發當天再回來看最新狀況。</p>`
+    + `<p class="muted">定期班表沒有機位資料。請到航空公司官網選擇航線與日期，查詢是否還有空位。</p>`
+    + (bookingLinks ? `<div class="booking">${bookingLinks}</div>` : "")
     + (rows.map((f) => flightRow(f, kind)).join("") || `<p class="muted">沒有符合的航班</p>`);
 }
 
@@ -666,13 +669,17 @@ const BOOKING = {
   B7: { name: "立榮航空", url: "https://www.uniair.com.tw/rwd/B2C/booking/ubk_search.aspx" },
 };
 
-// 「🎫 官網訂票」：只列出這天這條航線有飛的航空公司
+// 每家有航班的航空公司只顯示一次官方訂位連結
+function bookingLinksHtml(flights, action) {
+  const used = new Set(flights.map((f) => f.flight.split(" ")[0]));
+  return Object.keys(BOOKING).filter((c) => used.has(c)).map((c) =>
+    `<a href="${BOOKING[c].url}" target="_blank" rel="noopener">${BOOKING[c].name} ${action} ↗</a>`).join("");
+}
+
 function bookingHtml(dep, arr, short, label) {
-  const used = new Set([...dep, ...arr].map((f) => f.flight.split(" ")[0]));
-  const codes = Object.keys(BOOKING).filter((c) => used.has(c));  // 固定順序：華信、立榮
-  if (!codes.length) return "";
-  return `<div class="booking"><b>🎫 官網訂票</b>${codes.map((c) =>
-    `<a href="${BOOKING[c].url}" target="_blank" rel="noopener">${BOOKING[c].name} 訂位購票 ↗</a>`).join("")}</div>
+  const links = bookingLinksHtml([...dep, ...arr], "訂位購票");
+  if (!links) return "";
+  return `<div class="booking"><b>🎫 官網訂票</b>${links}</div>
     <div class="muted">會另開官方網站，請在官網選「金門 ⇄ ${esc(short)}」和日期（${esc(label)}）。</div>`;
 }
 

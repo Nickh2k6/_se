@@ -11,7 +11,7 @@ export const HOMEWORK = [
   { n: 7, kind: 'web', lines: 16491, title: '金門空品看板' },
   { n: 8, kind: 'tool', lines: 672, title: 'kinmen-aqi 套件' },
   { n: 9, kind: 'book', lines: 12914, title: 'AI Agent 入門書' },
-  { n: 10, kind: 'book', lines: 28379, title: 'Lean 證明導讀' },
+  { n: 10, kind: 'book', lines: 28390, title: 'Lean 證明導讀' },
 ];
 
 // 軌道半徑：hw1 在最內圈，每往外一份多 34

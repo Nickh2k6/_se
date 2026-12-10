@@ -35,7 +35,7 @@ export const BOOKS = {
     external: { 'homework/lean-minilib/': 'https://github.com/ccc-lean/lean-minilib/blob/main/' },
     groups: ["Lean 語法與基礎", "數列、數論與組合", "代數與矩陣", "微積分、初等函式與不等式", "拓樸與泛函分析", "從正交展開到測度論", "隨機試驗、積分與 Fourier 分析", "幾何、多變數與複分析", "極限、漸近公式與特徵值"],
     chapters: [
-      { file: 'chapters/000-RunMinilib', label: '第 0 章', title: "如何建置與執行 Minilib", group: 0 },
+      { file: 'chapters/000-RunMinilib', label: '第 0 章', title: "在 VS Code 建置 Minilib、檢查證明", group: 0 },
       { file: 'chapters/001-LeanSyntax', label: '第 1 章', title: "Lean 4 語法入門：讀懂 Minilib 需要的一切", group: 0 },
       { file: 'chapters/002-Logic', label: '第 2 章', title: "Logic：命題邏輯與一階邏輯的最小核心", group: 0 },
       { file: 'chapters/003-Algebra', label: '第 3 章', title: "Algebra：么半群、群、環、域的公理與基本定理", group: 0 },

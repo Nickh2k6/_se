@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>hw7 金門空品看板：預報準不準，每天記下來｜黃信惟的軟工作業</title>
+  <title>hw7 金門空品看板：預報準不準，每天記下來｜黃信惟的現代軟體工程作業</title>
   <meta name="description" content="hw7 架在 Cloudflare Workers 上，每小時記錄金門測站的 AQI 和環境部預報，長期統計預報準不準，並拿自己訓練的模型一起比較。這一頁的 72 小時色帶直接讀看板的 API。">
   <script>document.documentElement.classList.add('js');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,7 +15,7 @@
   <a class="skip" href="#main">跳到主要內容</a>
 
   <header class="nav container">
-    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <a class="wordmark" href="../index.html">黃信惟的現代軟體工程作業</a>
     <nav aria-label="作業頁">
       <ul class="nav__links">
         <li><a href="../index.html#homework">十份作業</a></li>
@@ -29,10 +29,11 @@
     <section class="hero hero--hw container" aria-labelledby="hw-title">
       <div class="hero__text">
         <h1 id="hw-title"><span>預報準不準，</span><br><span>每天記下來</span></h1>
-        <p class="hero__lede">每小時記下金門的空氣和預報，<br>再拿我的模型一起比。</p>
-        <p class="hw-meta">hw7，11 月 6 日上線，跑在 Cloudflare Workers，每小時自動更新</p>
+        <p class="hero__lede">作業要求部署 1 個網站，我實際部署了 2 個：金門空品看板與金門交通助手。</p>
+        <p class="hw-meta">空品看板於 11 月 6 日上線，透過 Cloudflare Workers 每小時記錄金門空品和預報。</p>
         <div class="hero__actions">
-          <a class="btn" href="https://kinmen-aqi.nickh2k6.workers.dev">打開看板</a>
+          <a class="btn" href="https://kinmen-aqi.nickh2k6.workers.dev">打開金門空品看板</a>
+          <a class="btn btn--quiet" href="https://kinmen-trip.nickh2k6.workers.dev">打開金門交通助手</a>
           <a class="btn btn--quiet" href="#accuracy">看預報準不準</a>
         </div>
       </div>
@@ -139,7 +140,7 @@
           <li class="step"><div><h3>16:40 的排程，半夜才跑</h3><p>GitHub 的排程常延遲 8 到 12 小時。程式不看現在幾點，而是找最近一次已過 16:00 的日子，用那天的資料預測隔天。</p></div></li>
         </ol>
       </div>
-      <p class="hw-aside">同一份作業也把 <a href="hw3.html">hw3 金門交通助手</a>部署到 Cloudflare，<a href="https://kinmen-trip.nickh2k6.workers.dev">線上版在這裡</a>。</p>
+      <p class="hw-aside">金門交通助手的功能與操作畫面收錄在 <a href="hw3.html">hw3 介紹頁</a>。</p>
     </section>
 
     <nav class="pager container" aria-label="其他作業">

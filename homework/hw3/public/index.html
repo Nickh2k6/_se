@@ -37,6 +37,9 @@
   .save-btn { display: block; width: 100%; margin: 10px 0; padding: 8px; border: 1px dashed var(--navy); border-radius: 8px;
               background: #f4f7fb; color: var(--navy); font-size: 14px; font-weight: 600; cursor: pointer; }
   .save-btn:hover { background: #e6eef7; }
+  .share-row { display: flex; gap: 8px; margin: 4px 0; }
+  .share-row button { flex: 1; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; font-size: 14px; }
+  .share-row button:hover { background: #e6eef7; }
   .rec-item { cursor: pointer; }
   .rec-item.past { opacity: .6; }
   #recordView .rec-body .opt { cursor: default; }
@@ -395,6 +398,7 @@ async function load() {
   fetch("/api/alternatives").then((r) => r.json()).then((alt) => {
     lastAlt = alt; drawMapAlt(); drawMapFlights();
     if (!plan) renderPanel();  // 航班列表上的「降落後怎麼走」要等機場設定載入後才知道能不能顯示
+    openShared();
   }).catch(() => {});
   loadWeather();
   try {
@@ -403,6 +407,7 @@ async function load() {
     if (state.error) throw new Error(state.error);
     render();
     checkTracked();
+    openShared();
   } catch (e) {
     showBanner("無法取得資料：" + e.message);
   }
@@ -633,7 +638,10 @@ function renderHome() {
     <div class="stat"><b>${places.size}</b>個航點</div>
     <div class="stat"><b>${new Set([...sc.departures, ...sc.arrivals].map((f) => f.airline)).size}</b>家航空公司</div>`;
   const rows = sc[kind].filter(match).slice().sort((a, b) => a.scheduled.localeCompare(b.scheduled));
+  const bookingLinks = bookingLinksHtml(sc[kind], "查詢機位");
   $("flights").innerHTML = `<p class="muted">${esc(label)}是航空公司公布的<b>定期班表</b>（不含加班機，也沒有延誤、取消等即時狀態）。出發當天再回來看最新狀況。</p>`
+    + `<p class="muted">定期班表沒有機位資料。請到航空公司官網選擇航線與日期，查詢是否還有空位。</p>`
+    + (bookingLinks ? `<div class="booking">${bookingLinks}</div>` : "")
     + (rows.map((f) => flightRow(f, kind)).join("") || emptyFlightsHtml(sc[kind], kind, label, q, false));
 }
 
@@ -658,7 +666,9 @@ function flightRow(f, k) {
     + (canGo(f, k) ? `<button class="plan-btn" data-plan="to|${id}">🧳 怎麼去機場</button>` : "")
     + (canPlan(f, k) ? `<button class="plan-btn" data-plan="from|${id}">🚌 降落後怎麼走</button>` : "");
   const pinned = !!flightRecord(k, f.flight, f.date);
-  const pin = `<button class="pin ${pinned ? "on" : ""}" data-pin="${id}" title="${pinned ? "從我的紀錄移除" : "加入我的紀錄"}">📌</button>`;
+  const pin = `<button class="pin ${pinned ? "on" : ""}" data-pin="${id}" title="${pinned ? "從我的紀錄移除" : "加入我的紀錄"}">📌</button>`
+    + (canShare(f, k) ? `<button class="pin" data-fshare="${id}" title="分享這班航班的連結">🔗</button>`
+      + `<button class="pin" data-fics="${id}" title="加入行事曆（下載 .ics 檔）">📅</button>` : "");
   return `<div class="fl ${f.status === "done" ? "past" : ""}">
     ${f.status === "planned" ? "<span></span>" : `<button class="star ${tracked.includes(f.flight) ? "on" : ""}" data-flight="${esc(f.flight)}" title="追蹤這班">★</button>`}
     <div><b>${f.date !== today && f.status !== "planned" ? esc(f.date.slice(5)) + " " : ""}${esc(f.scheduled)}</b>　<b>${esc(f.flight)}</b>　${statusBadge(f)}${fullBadge(f)}${pin}${planBtn}</div>
@@ -773,13 +783,17 @@ const BOOKING = {
   B7: { name: "立榮航空", url: "https://www.uniair.com.tw/rwd/B2C/booking/ubk_search.aspx" },
 };
 
-// 「🎫 官網訂票」：只列出這天這條航線有飛的航空公司
+// 每家有航班的航空公司只顯示一次官方訂位連結
+function bookingLinksHtml(flights, action) {
+  const used = new Set(flights.map((f) => f.flight.split(" ")[0]));
+  return Object.keys(BOOKING).filter((c) => used.has(c)).map((c) =>
+    `<a href="${BOOKING[c].url}" target="_blank" rel="noopener">${BOOKING[c].name} ${action} ↗</a>`).join("");
+}
+
 function bookingHtml(dep, arr, short, label) {
-  const used = new Set([...dep, ...arr].map((f) => f.flight.split(" ")[0]));
-  const codes = Object.keys(BOOKING).filter((c) => used.has(c));  // 固定順序：華信、立榮
-  if (!codes.length) return "";
-  return `<div class="booking"><b>🎫 官網訂票</b>${codes.map((c) =>
-    `<a href="${BOOKING[c].url}" target="_blank" rel="noopener">${BOOKING[c].name} 訂位購票 ↗</a>`).join("")}</div>
+  const links = bookingLinksHtml([...dep, ...arr], "訂位購票");
+  if (!links) return "";
+  return `<div class="booking"><b>🎫 官網訂票</b>${links}</div>
     <div class="muted">會另開官方網站，請在官網選「金門 ⇄ ${esc(short)}」和日期（${esc(label)}）。</div>`;
 }
 
@@ -1657,6 +1671,9 @@ function renderJourney() {
   h += journeyAlertHtml(J) + journeySideHtml("go") + journeySideHtml("after") + journeyLineHtml();
   const ok = (s) => (s.result && s.result.routes.length) || pickedTaxi(s);
   if (ok(J.go) || ok(J.after)) h += `<button class="save-btn" data-save="journey">📌 把整趟行程存成紀錄</button>`;
+  // 分享、行事曆：還沒選地點也可以（只有航班）；選了地點就一起帶上
+  h += `<div class="share-row"><button data-jshare="1">🔗 分享這個行程</button><button data-jics="1">📅 加入行事曆</button></div>
+    <div class="muted">行事曆會加入${ok(J.go) ? "去機場、" : ""}航班${ok(J.after) ? "、降落後" : ""}的時間${J.from || J.to ? "；分享連結會包含你選的出發地、目的地位置" : ""}。</div>`;
   $("journeyView").innerHTML = h;
 }
 
@@ -2623,6 +2640,160 @@ function redoRecord(rec) {
   }
 }
 
+// ---------- 🔗 分享連結、📅 加入行事曆（航班列、整趟行程） ----------
+// 分享連結：把「重新規劃用的設定」（格式跟我的紀錄的 redo 一樣）放在網址 # 後面
+// # 後面的內容瀏覽器不會送到伺服器；對方打開時，用最新的航班、公車資料重新規劃一次
+
+// 航班列的 🔗、📅 要用到兩端機場的設定（飛行時間）；已起飛、取消的不顯示
+const canShare = (f, k) => f.status !== "done" && f.status !== "cancelled" && !!lastAlt
+  && !!lastAlt.airports.KNH && !!(lastAlt.airports[f.airport] || {}).flight_min;
+
+// 要分享的設定：整趟行程（含選的出發地、目的地）或一班航班
+function shareSpec(kind, k, no, date) {
+  if (kind === "journey") {
+    const J = journey;
+    return { type: "journey", redo: { k: J.k, no: J.flight.flight, date: J.flight.date, from: J.from, to: J.to } };
+  }
+  const f = findFlight(k, no, date);
+  return f && { type: "flight", redo: { k, no, date, airport: f.airport } };
+}
+
+const shareUrl = (spec) => `${location.origin}${location.pathname}#share=${encodeURIComponent(JSON.stringify(spec))}`;
+
+// 手機：叫出系統的分享選單；電腦：複製到剪貼簿；都不行就跳出視窗讓使用者自己複製
+async function shareLink(spec, title) {
+  const url = shareUrl(spec);
+  const spot = spec.redo.from || spec.redo.to ? "連結裡包含你選的出發地、目的地位置。" : "";
+  try {
+    if (navigator.share) return await navigator.share({ title, url });
+    await navigator.clipboard.writeText(url);
+    notify("🔗 已複製分享連結", `對方打開後會用最新資料重新規劃。${spot}`);
+  } catch (e) {
+    if (e.name === "AbortError") return;  // 使用者自己取消分享
+    window.prompt("複製這個連結分享給別人：", url);
+  }
+}
+
+// 網址上的分享設定：看不懂（被截斷、亂改）就回傳 "bad"，沒有就是 null
+function readShare() {
+  const m = location.hash.match(/^#share=(.+)$/);
+  if (!m) return null;
+  try {
+    const s = JSON.parse(decodeURIComponent(m[1])), r = s && s.redo;
+    const spotOk = (p) => p == null || (typeof p.name === "string" && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    const ok = r && (s.type === "flight" || s.type === "journey") && (r.k === "departures" || r.k === "arrivals")
+      && typeof r.no === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date)
+      && (s.type === "journey" ? spotOk(r.from) && spotOk(r.to) : typeof r.airport === "string");
+    if (ok) return s;
+  } catch (e) { /* 解析失敗 → 當成看不懂 */ }
+  return "bad";
+}
+let pendingShare = readShare();
+
+// 航班資料、機場設定都載入後才打開分享的行程（load() 兩邊載完都會呼叫，只會開一次）
+function openShared() {
+  if (!pendingShare || !state || state.error || !lastAlt) return;
+  const s = pendingShare;
+  pendingShare = null;
+  history.replaceState(null, "", location.pathname + location.search);  // 清掉網址上的設定，之後自動更新不會再開一次
+  if (s === "bad") return notify("看不懂這個分享連結", "連結可能不完整，請對方重新分享一次");
+  if (s.redo.date < state.now.slice(0, 10)) return notify("這個分享的行程已經過了", `${s.redo.no}（${dayLabel(s.redo.date)}）`);
+  if (s.type === "flight" && !lastAlt.airports[s.redo.airport]) return notify("看不懂這個分享連結", "找不到連結裡的機場");
+  // 先顯示提示再規劃：如果航班找不到，「找不到這班航班」的提示會蓋過這則
+  notify("🔗 已打開分享的行程", "已經用最新資料重新規劃，時間以航空公司、業者最新公告為準");
+  redoRecord(s);
+}
+
+// 📅 行事曆檔（.ics，iCalendar 格式）：手機、Google 日曆、Outlook 都能匯入
+// 時間一律換成 UTC（結尾 Z），就不用另外寫時區設定
+const icsTime = (iso) => new Date(`${iso}:00+08:00`).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+const icsText = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+
+// 規定每行最多 75 個位元組（中文一個字佔 3 個），超過就換行，下一行開頭加一個空白表示接續
+function icsFold(line) {
+  const enc = new TextEncoder();
+  let out = "", n = 0;
+  for (const ch of line) {
+    const b = enc.encode(ch).length;
+    if (n + b > 74) { out += "\r\n "; n = 1; }
+    out += ch;
+    n += b;
+  }
+  return out;
+}
+
+// events：[{ start, end（臺灣時間「YYYY-MM-DDTHH:MM」）, title, place, note, alarm（開始前幾分鐘提醒；沒有就不提醒） }]
+function icsFile(events) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//kinmen-trip-helper//hw3//ZH-TW", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  events.forEach((e, i) => {
+    const end = e.end > e.start ? e.end : addMinutes(e.start.slice(0, 10), e.start.slice(11), 5);  // 結束不能早於開始
+    lines.push("BEGIN:VEVENT", `UID:${stamp}-${i}-${icsTime(e.start)}@kinmen-trip-helper`, `DTSTAMP:${stamp}`,
+      `DTSTART:${icsTime(e.start)}`, `DTEND:${icsTime(end)}`, `SUMMARY:${icsText(e.title)}`);
+    if (e.place) lines.push(`LOCATION:${icsText(e.place)}`);
+    if (e.note) lines.push(`DESCRIPTION:${icsText(e.note)}`);
+    if (e.alarm != null) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER:-PT${Math.max(0, e.alarm)}M`,
+      `DESCRIPTION:${icsText(e.title)}`, "END:VALARM");
+    lines.push("END:VEVENT");
+  });
+  lines.push("END:VCALENDAR");
+  return lines.map(icsFold).join("\r\n") + "\r\n";
+}
+
+// 讓瀏覽器下載 .ics；手機點開會問要不要加入行事曆
+function downloadIcs(name, events) {
+  const url = URL.createObjectURL(new Blob([icsFile(events)], { type: "text/calendar;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// 航班本身：起飛到降落；提醒設在「建議到機場的時間」前 1 小時
+function flightEvent(f, k) {
+  const t = journeyTimes(f, k), out = k === "departures", bk = BOOKING[f.flight.split(" ")[0]];
+  const name = f.airport_name || t[out ? "arrAp" : "depAp"].name;
+  return { start: t.takeoff, end: t.landing, place: t.depAp.name, alarm: minsBetween(t.goAt, t.takeoff) + 60,
+    title: `✈️ ${f.flight} ${out ? `金門 → ${name}` : `${name} → 金門`}`,
+    note: [`${f.airline}，${t.word}${out ? "起飛" : "抵達金門"} ${t.base}`,
+           `建議 ${whenText(t.goAt)} 前到${t.depAp.name}（${t.goHow}）`,
+           `${out ? "降落" : "起飛"}時間是用飛行時間推算的。`,
+           `匯出時間 ${whenText(twNow())}；延誤、取消請以航空公司公告為準。`,
+           bk ? `${bk.name}：${bk.url}` : ""].filter(Boolean).join("\n") };
+}
+
+// 整趟行程：去機場（有選好走法才有）＋航班＋降落後（有選好走法才有）
+function journeyEvents() {
+  const J = journey, ev = [flightEvent(J.flight, J.k)];
+  const route = (s) => !pickedTaxi(s) && s.result && s.result.routes[s.pick];
+  const end = (r) => (r.end < r.start ? `${addDays(r.date, 1)}T${r.end}` : `${r.date}T${r.end}`);  // 過午夜
+  const rides = (r) => r.legs.filter((l) => l.type === "transit").map((l) => `${(MODE[l.mode] || l.mode).split(" ")[0]} ${l.name}`).join(" → ") || "步行";
+  const how = (r) => `${rides(r)}，約 ${r.minutes} 分鐘${r.transfers ? `，轉乘 ${r.transfers} 次` : ""}${r.fare ? `，約 ${r.fare} 元` : ""}\n依表定班表計算，實際以業者公告為準。`;
+  const g = route(J.go), a = route(J.after);
+  if (pickedTaxi(J.go)) {
+    const tm = journeyTaxiTimes("go");
+    ev.unshift({ start: tm.call, end: J.goAt, place: J.from.name, alarm: 15, title: `🚕 ${J.from.name} → ${J.depAp.name}`,
+      note: `${whenText(tm.call)} 叫車（多留 ${CALL_MIN} 分鐘等車），最晚 ${whenText(tm.board)} 上車，車程約 ${range(J.go.taxi.mins)} 分鐘` });
+  } else if (g) {
+    ev.unshift({ start: `${g.date}T${g.start}`, end: end(g), place: J.from.name, alarm: 15,
+      title: `🚌 ${J.from.name} → ${J.depAp.name}`, note: how(g) });
+  }
+  if (ev.length > 1) ev[1].alarm = null;  // 已經有「出門」的提醒，航班就不重複提醒
+  if (pickedTaxi(J.after)) {
+    const tm = journeyTaxiTimes("after");
+    ev.push({ start: tm.board, end: tm.arrive[1], place: J.arrAp.name, title: `🚕 ${J.arrAp.name} → ${J.to.name}`,
+      note: `到計程車招呼站排班上車，車程約 ${range(J.after.taxi.mins)} 分鐘` });
+  } else if (a) {
+    ev.push({ start: `${a.date}T${a.start}`, end: end(a), place: J.arrAp.name, title: `🚌 ${J.arrAp.name} → ${J.to.name}`, note: how(a) });
+  }
+  return ev;
+}
+
+const icsName = (f) => `${f.flight.replace(/\s/g, "")}-${f.date}.ics`;
+
 // ---------- 互動地圖（Leaflet ＋ 國土測繪中心電子地圖） ----------
 function initMap() {
   if (!window.L) {  // CDN 載不到（例如沒連網）時，只有地圖不能用，其他功能照常
@@ -2972,6 +3143,17 @@ $("panel").addEventListener("click", (e) => {
   if (pinBtn) {                          // 航班列的 📌：加入／移除我的紀錄
     const [k, no, date] = pinBtn.dataset.pin.split("|");
     return toggleFlightRecord(k, no, date);
+  }
+  const sh = e.target.closest("[data-fshare],[data-fics],[data-jshare],[data-jics]");
+  if (sh) {                              // 🔗 分享、📅 加入行事曆
+    const d = sh.dataset;
+    if (d.jshare) return shareLink(shareSpec("journey"), `${journey.flight.flight} 整趟行程`);
+    if (d.jics) return downloadIcs(icsName(journey.flight), journeyEvents());
+    const [k, no, date] = (d.fshare || d.fics).split("|");
+    const f = findFlight(k, no, date);
+    if (!f) return;
+    if (d.fshare) return shareLink(shareSpec("flight", k, no, date), `${no}（${dayLabel(date)}）`);
+    return downloadIcs(icsName(f), [flightEvent(f, k)]);
   }
   const tr = e.target.closest("[data-tpt],[data-tplace],[data-tswap],[data-tlocate],[data-tnow],[data-topt],[data-tsearch]");
   if (tr) {                              // 島上交通
