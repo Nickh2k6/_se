@@ -1,3 +1,4 @@
+# 命令列入口。負責把參數交給網址解析、請求組裝、連線和回應解析等模組。
 import argparse
 import sys
 from urllib.parse import urljoin
@@ -10,7 +11,7 @@ from http_response import (
 from socket_client import Connection, ConnectionError as ConnError, TimeoutError, DNSResolutionError
 from utils import debug_http_head, debug_print, set_verbose
 
-MAX_REDIRECTS = 20
+MAX_REDIRECTS = 20  # 限制轉址次數，避免兩個網址互相轉址時一直重送。
 PROGRESS_WIDTH = 40
 
 
@@ -49,17 +50,20 @@ def parse_headers(header_list):
             print("Error: malformed header '{}' (use NAME:VALUE)".format(h),
                   file=sys.stderr)
             sys.exit(6)
+        # 只用第一個冒號分隔名稱和值，因為值本身也可能有冒號。
         key, value = h.split(":", 1)
         headers.append((key.strip(), value.strip()))
     return headers
 
 
 def read_body_data(data_arg):
+    # None 代表沒指定內容，空字串則會編碼成長度為 0 的內容。
     if data_arg is None:
         return None
     if data_arg.startswith("@"):
         filepath = data_arg[1:]
         try:
+            # 用二進位模式保留檔案原始位元組，圖片等檔案也能直接送出。
             with open(filepath, "rb") as f:
                 return f.read()
         except IOError as e:
@@ -70,6 +74,8 @@ def read_body_data(data_arg):
 
 
 def show_progress(received, total):
+    # 有回應總長度才算百分比。用 \r 把游標移回行首，讓進度更新在同一行。
+    # 進度寫到標準錯誤輸出，標準輸出就能留給回應內容。
     if total is not None and total > 0:
         pct = min(received / total, 1.0)
         filled = int(PROGRESS_WIDTH * pct)
@@ -83,6 +89,7 @@ def show_progress(received, total):
 
 def do_request(url_str, url_parts, method, headers, body, follow_redirects,
                timeout, auth_user, auth_pass, show_progress_bar, output_file):
+    # 保留目前這一跳的網址、方法和內容，轉址時再依狀態碼更新。
     redirect_count = 0
     current_url = url_str
     current_method = method
@@ -90,6 +97,7 @@ def do_request(url_str, url_parts, method, headers, body, follow_redirects,
     progress_cb = show_progress if show_progress_bar else None
 
     while True:
+        # 為這次請求複製標頭，讓下面加入的認證標頭只存在於這一份清單。
         req_headers = list(headers)
 
         if auth_user is not None:
@@ -108,12 +116,14 @@ def do_request(url_str, url_parts, method, headers, body, follow_redirects,
             conn.connect(url_parts.host, url_parts.port,
                         timeout=timeout, use_ssl=use_ssl)
 
+            # HTTP 用兩次換行分隔標頭與內容。除錯時只印標頭和內容長度。
             head_end = request_bytes.index(b"\r\n\r\n")
             debug_http_head(">", request_bytes[:head_end])
             debug_print(f"* Request body: {len(request_bytes) - head_end - 4} bytes")
             conn.send(request_bytes)
             response = conn.receive(method=current_method, on_progress=progress_cb)
 
+        # 將連線或解析例外轉成命令列結束碼，方便呼叫端分辨失敗原因。
         except DNSResolutionError as e:
             print("Error: {}".format(e), file=sys.stderr)
             return 6
@@ -130,6 +140,7 @@ def do_request(url_str, url_parts, method, headers, body, follow_redirects,
             print(f"Error: {e}", file=sys.stderr)
             return 56
         finally:
+            # 成功、失敗或準備轉址都會先走到這裡，關閉這次使用的連線。
             conn.close()
             if show_progress_bar:
                 sys.stderr.write("\n")
@@ -148,13 +159,14 @@ def do_request(url_str, url_parts, method, headers, body, follow_redirects,
                       file=sys.stderr)
                 return 3
             try:
+                # Location 可以只給相對路徑，例如 /go 收到 chunks 會轉到 /chunks。
                 next_url = urljoin(current_url, location)
                 next_parts = parse_url(next_url)
             except ValueError as e:
                 print(f"Error: Invalid redirect URL: {e}", file=sys.stderr)
                 return 3
 
-            # 只有原本的站點能收到這筆請求的認證資訊。
+            # 以協定、主機和連接埠辨識站點。任一項改變，就移除隨請求送出的認證資訊。
             origin = (url_parts.scheme, url_parts.host, url_parts.port)
             next_origin = (next_parts.scheme, next_parts.host, next_parts.port)
             if next_origin != origin:
@@ -164,6 +176,8 @@ def do_request(url_str, url_parts, method, headers, body, follow_redirects,
 
             status = response.status_code
             previous_method = current_method
+            # 301／302 的 POST 和 303 的非 HEAD 會改成 GET，連同內容相關標頭一起清除。
+            # 307／308 保留這一跳使用的方法和內容。
             if ((status in (301, 302) and current_method == "POST")
                     or (status == 303 and current_method != "HEAD")):
                 current_method = "GET"
@@ -177,6 +191,7 @@ def do_request(url_str, url_parts, method, headers, body, follow_redirects,
             current_url, url_parts = next_url, next_parts
             continue
 
+        # 完整讀完最後一個回應才輸出，並保留回應內容的原始位元組。
         try:
             if output_file:
                 with open(output_file, "wb") as f:
@@ -196,6 +211,7 @@ def main():
 
     headers = parse_headers(args.header)
     body = read_body_data(args.data)
+    # -X 優先，其次看有沒有用 -d 指定內容。即使 -d 是空字串，預設仍是 POST。
     method = args.request.upper() if args.request else ("POST" if body is not None else "GET")
 
     auth_user = None
@@ -206,6 +222,7 @@ def main():
         else:
             auth_user = args.user
 
+    # 可以一次處理多個網址。某個網址失敗時，記下結束碼並繼續處理後面的網址。
     exit_code = 0
     for url in args.urls:
         try:
@@ -215,6 +232,7 @@ def main():
             exit_code = 3
             continue
 
+        # 認證資訊優先使用 --user，再使用各網址提供的資料。
         url_user, url_pass = auth_user, auth_pass
         if url_user is None and url_parts.username:
             url_user = url_parts.username

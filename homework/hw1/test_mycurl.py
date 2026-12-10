@@ -92,10 +92,10 @@ class ResponseTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def run_cli(self, flags, sockets):
+    def run_cli(self, flags, sockets, url="http://127.0.0.1:8000/start?x=1#section"):
         stdout = SimpleNamespace(buffer=io.BytesIO())
         stderr = io.StringIO()
-        argv = ["main.py", *flags, "http://127.0.0.1:8000/start?x=1#section"]
+        argv = ["main.py", *flags, url]
         pending_sockets = iter(sockets)
 
         def connect(connection, host, port, timeout=None, use_ssl=False):
@@ -168,6 +168,32 @@ class CliTests(unittest.TestCase):
         self.assertNotIn(b"Cookie:", second.sent[0])
         self.assertIn("Authorization: [redacted]", trace)
         self.assertNotIn("Authorization: demo", trace)
+
+    def test_non_ascii_header_is_sent_as_utf8(self):
+        peer = ScriptedSocket([b"HTTP/1.1 204 No Content\r\n\r\n"])
+        code, _, trace = self.run_cli(["-v", "-H", "X-Name: 金門"], [peer])
+        self.assertEqual(code, 0)
+        self.assertIn("X-Name: 金門\r\n".encode("utf-8"), peer.sent[0])
+        self.assertIn("> X-Name: 金門", trace)
+
+    def test_non_ascii_path_and_query_are_percent_encoded(self):
+        peer = ScriptedSocket([b"HTTP/1.1 204 No Content\r\n\r\n"])
+        code, _, _ = self.run_cli(
+            [], [peer], url="http://127.0.0.1:8000/金門/a%20b?q=金 門&x=1#top"
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue(peer.sent[0].startswith(
+            b"GET /%E9%87%91%E9%96%80/a%20b?q=%E9%87%91%20%E9%96%80&x=1 HTTP/1.1\r\n"
+        ))
+
+    def test_encoded_redirect_location_is_not_encoded_twice(self):
+        first = ScriptedSocket([
+            b"HTTP/1.1 302 Found\r\nLocation: /%E9%87%91\r\nContent-Length: 0\r\n\r\n"
+        ])
+        second = ScriptedSocket([b"HTTP/1.1 204 No Content\r\n\r\n"])
+        code, _, _ = self.run_cli(["-L"], [first, second])
+        self.assertEqual(code, 0)
+        self.assertTrue(second.sent[0].startswith(b"GET /%E9%87%91 HTTP/1.1\r\n"))
 
 
 if __name__ == "__main__":

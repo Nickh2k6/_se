@@ -1,3 +1,4 @@
+# 管理連線的開關和位元組的收送。收到的資料交給 http_response 解析。
 import socket
 import ssl
 from http_response import read_response
@@ -28,6 +29,7 @@ class Connection:
         self._ssl_sock = None
 
     def connect(self, host, port, timeout=None, use_ssl=False):
+        # DNS 是把主機名稱轉成 IP 位址的機制。AF_UNSPEC 讓查詢接受 IPv4 和 IPv6。
         try:
             addrinfos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
         except socket.gaierror as e:
@@ -38,12 +40,14 @@ class Connection:
 
         resolved = ", ".join(dict.fromkeys(info[4][0] for info in addrinfos))
         debug_print(f"* Resolved {host}: {resolved}")
+        # 同一個主機可能有多個位址。逐一嘗試，連上就停止，全部失敗就回報最後的錯誤。
         last_error = None
         for family, socktype, proto, canonname, sockaddr in addrinfos:
             sock = None
             try:
                 sock = socket.socket(family, socktype, proto)
                 if timeout is not None:
+                    # 限制個別連線與收送操作的等待時間。
                     sock.settimeout(timeout)
                 debug_print("* Connecting to {}:{}".format(sockaddr[0], sockaddr[1]))
                 sock.connect(sockaddr)
@@ -65,6 +69,7 @@ class Connection:
             raise ConnectionError("Failed to connect to {}:{}".format(host, port))
 
         if use_ssl:
+            # HTTPS 在 TCP 上加一層 TLS（加密傳輸）。預設設定會檢查憑證及主機名稱。
             ctx = ssl.create_default_context()
             try:
                 self._ssl_sock = ctx.wrap_socket(self._sock, server_hostname=host)
@@ -77,6 +82,7 @@ class Connection:
         debug_print("* Connected to {}:{}".format(host, port))
 
     def send(self, data):
+        # HTTPS 走 TLS 包裝後的 socket。sendall() 會送出所有位元組，失敗則拋出例外。
         sock = self._ssl_sock or self._sock
         try:
             sock.sendall(data)
@@ -91,6 +97,8 @@ class Connection:
         if timeout is not None:
             sock.settimeout(timeout)
 
+        # 每次最多取 8192 個位元組。一次 recv() 可能收到半行，也可能收到好幾行。
+        # recv() 回傳 b"" 代表對方已結束傳送，由上層判斷回應是否完整。
         def read_chunk():
             try:
                 chunk = sock.recv(RECV_BUF_SIZE)
@@ -101,9 +109,11 @@ class Connection:
             debug_print(f"* recv(): {len(chunk)} bytes")
             return chunk
 
+        # 傳入讀取函式，由解析器按標頭與內容的格式決定何時再讀、何時停止。
         return read_response(read_chunk, method, on_progress)
 
     def close(self):
+        # 關閉已建立的連線並清空參考，讓後續再呼叫 close() 時能直接跳過。
         if self._ssl_sock:
             try:
                 self._ssl_sock.close()
