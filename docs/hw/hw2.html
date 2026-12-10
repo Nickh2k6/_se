@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw2 校務系統（模擬）：純前端做出來｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw2 課堂作業：用純前端網頁模擬校務行政系統的登入與查詢，這裡只放截圖與說明，資料皆為虛構。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--web">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw2">hw2 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，登入頁截圖在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>校務系統，</span><br><span>純前端做出來</span></h1>
+        <p class="hero__lede">不用伺服器也不用安裝，<br>雙擊 index.html 就能登入查成績。</p>
+        <p class="hw-meta">hw2，<span class="figure">1,436</span> 行純前端網頁，10 月 23 日交出，11 月 27 日修正</p>
+        <p class="hw-notice">這是課堂作業的模擬系統，不是學校的正式校務系統。為了不讓人誤會，網站上只放截圖，畫面裡的學生和成績都是虛構的。</p>
+        <div class="hero__actions">
+          <a class="btn" href="#shots">看登入後的畫面</a>
+          <a class="btn btn--quiet" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw2">看原始碼</a>
+        </div>
+      </div>
+      <figure class="shot">
+        <img src="../images/hw2/login.jpg" width="1280" height="800" alt="hw2 的登入頁截圖：帳號、密碼、四碼驗證碼和確定送出按鈕，頁尾註明是課程作業的模擬系統。">
+        <figcaption>課堂作業原貌：登入頁。驗證碼是前端隨機產生的四位數字，點一下就換一組。</figcaption>
+      </figure>
+    </section>
+
+    <!-- 截圖切換：登入之後的五個畫面 -->
+    <section class="hw-section container" id="shots" aria-labelledby="shots-title">
+      <h2 id="shots-title">登入之後能做什麼</h2>
+      <div class="gallery" data-gallery>
+        <div class="gallery__tabs" role="tablist" aria-label="選一個畫面" data-gallery-tabs hidden></div>
+        <figure class="shot gallery__panel" data-gallery-panel="首頁公告">
+          <img src="../images/hw2/portal.jpg" width="1280" height="800" loading="lazy" alt="登入後首頁：左邊是選課、查詢、登錄、申請四個選單，右邊是成績電子化與選課時程公告。">
+          <figcaption>登入後的首頁。左邊四個選單，展開後共有三十個功能；選課作業一律顯示「非開放時間」。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="學期成績">
+          <img src="../images/hw2/term-grade.jpg" width="1280" height="800" loading="lazy" alt="學期成績查詢：選擇 114 學年度第 2 學期後，顯示虛構學生王小明的各科學分與成績。">
+          <figcaption>學期成績查詢。下拉選學期後送出，成績單可以直接用瀏覽器列印，列印時會隱藏選單。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="歷年成績">
+          <img src="../images/hw2/transcript.jpg" width="1280" height="800" loading="lazy" alt="歷年成績查詢：依學年列出第一到第三學年的各學期成績。">
+          <figcaption>歷年成績查詢。第二版改成一次顯示第一到第三學年。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="課程規劃表">
+          <img src="../images/hw2/curriculum.jpg" width="1280" height="800" loading="lazy" alt="課程規劃表：選好入學年、學制、系所三個條件後，列出一年級各學期的課程與學分。">
+          <figcaption>課程規劃表。三個下拉選單都選好才查得到，沒選完會提示要先選條件。</figcaption>
+        </figure>
+        <figure class="shot gallery__panel" data-gallery-panel="來賓帳號">
+          <img src="../images/hw2/guest-locked.jpg" width="1280" height="800" loading="lazy" alt="用來賓帳號點學期成績查詢時，顯示「來賓帳號無查詢權限」。">
+          <figcaption>來賓帳號點到成績、選課、基本資料等個人頁面時，只會看到「無查詢權限」。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 第二版修掉的問題：換一層底色 -->
+    <section class="hw-band" id="fixes" aria-labelledby="fixes-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="fixes-title">第二版<br>修掉的三個問題</h2>
+          <p class="hw-section__lede">11 月 27 日回頭檢查時發現的，都和「誰能看到什麼」有關。</p>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <div>
+              <h3>沒登入也能進去</h3>
+              <p>原本只看網址上的 <code>?u=</code> 參數，等於誰都能自己打網址進去。現在登入時把使用者存進 <code>sessionStorage</code>（瀏覽器分頁關掉就清除的暫存），沒有就導回登入頁，登出時一併清掉。</p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>輸入的文字會被當成程式</h3>
+              <p>這叫 XSS：有人在帳號欄打進一段 HTML，網頁就照著執行。現在放進畫面前先用 <code>esc()</code> 把 <code>&lt;</code>、<code>&gt;</code> 這類符號轉成純文字。</p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>來賓看得到個人資料</h3>
+              <p>來賓帳號現在要輸入密碼 <code>123</code> 才能登入，而且點到成績、選課、基本資料這類頁面時只會看到「無查詢權限」。</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw1.html">上一份：hw1 mycurl</a>
+      <a href="../index.html#hw3">下一份：hw3 金門交通助手</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/main/docs">_se 的 docs 資料夾</a>。</p>
+  </footer>
+
+  <script type="module" src="../js/gallery.js"></script>
+</body>
+</html>

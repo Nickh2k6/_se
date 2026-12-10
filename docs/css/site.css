@@ -207,3 +207,14 @@ html:not(.js) .galaxy__toggle, .galaxy:not(.is-3d) .galaxy__toggle { display: no
   .hero--hw { min-height: 0; }
   .term__screen { height: 22rem; padding: var(--space-sm) var(--space-md); }
 }
+
+/* ---------- Screenshots and the screenshot switcher (hw2, hw3, hw5 share these) ---------- */
+.hw--web .step::before { color: var(--color-web); }
+.hw-notice { margin-top: var(--space-md); max-width: 46ch; padding-left: var(--space-md); border-left: 2px solid var(--color-web); color: var(--color-ink-2); font-size: var(--text-sm); }
+.shot { margin: 0; min-width: 0; }
+.shot img { display: block; width: 100%; height: auto; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); }
+.shot figcaption { margin-top: var(--space-sm); max-width: 60ch; color: var(--color-ink-2); font-size: var(--text-sm); }
+.gallery { margin-top: var(--space-xl); }
+.gallery__tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-bottom: var(--space-md); }
+.gallery__tabs .term__pick[aria-selected="true"] { background: var(--color-paper-3); border-color: var(--color-accent); color: var(--color-ink); }
+.gallery:not(.is-tabbed) .gallery__panel + .gallery__panel { margin-top: var(--space-2xl); }
