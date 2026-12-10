@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw1 mycurl：自己組 HTTP 請求｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw1 mycurl：只用 Python 標準函式庫寫的 HTTP/1.1 命令列工具，可以在網頁上重播本機實際跑出的輸出。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--tool">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <!-- 導覽列：左邊回首頁，右邊回作業清單和原始碼 -->
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw1">hw1 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，可以試跑的終端機在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>mycurl，</span><br><span>自己組 HTTP 請求</span></h1>
+        <p class="hero__lede">只用 Python 標準函式庫，<br>把一行指令變成網路上的位元組。</p>
+        <p class="hw-meta">hw1，<span class="figure">1,347</span> 行 Python，從 10 月 23 日寫到 12 月 11 日</p>
+        <div class="hero__actions">
+          <a class="btn" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw1">看原始碼</a>
+          <a class="btn btn--quiet" href="#tests">讀解說小書</a>
+        </div>
+      </div>
+
+      <figure class="term" data-terminal>
+        <!-- 指令按鈕由 terminal.js 產生；沒有 JS 時只顯示下面這段固定輸出 -->
+        <ul class="term__picker" data-terminal-picker aria-label="選一個指令重播" hidden></ul>
+        <pre class="term__screen" data-terminal-screen tabindex="0" aria-label="mycurl 的輸出"><span class="term__line term__line--cmd">$ python3 main.py -v -L http://127.0.0.1:8000/go</span>
+<span class="term__line term__line--note">* Target: http://127.0.0.1:8000/go</span>
+<span class="term__line term__line--note">* Resolved 127.0.0.1: 127.0.0.1</span>
+<span class="term__line term__line--note">* Connecting to 127.0.0.1:8000</span>
+<span class="term__line term__line--note">* Connected to 127.0.0.1:8000</span>
+<span class="term__line term__line--sent">&gt; GET /go HTTP/1.1</span>
+<span class="term__line term__line--sent">&gt; Host: 127.0.0.1:8000</span>
+<span class="term__line term__line--sent">&gt; User-Agent: mycurl/1.0</span>
+<span class="term__line term__line--sent">&gt; Connection: close</span>
+<span class="term__line term__line--sent">&gt;</span>
+<span class="term__line term__line--note">* Request body: 0 bytes</span>
+<span class="term__line term__line--note">* Sent 85 bytes</span>
+<span class="term__line term__line--note">* recv(): 133 bytes</span>
+<span class="term__line term__line--got">&lt; HTTP/1.1 302 Found</span>
+<span class="term__line term__line--got">&lt; Server: BaseHTTP/0.6 Python/3.10.12</span>
+<span class="term__line term__line--got">&lt; Date: Thu, 10 Dec 2026 16:45:22 GMT</span>
+<span class="term__line term__line--got">&lt; Content-Length: 0</span>
+<span class="term__line term__line--got">&lt; Location: chunks</span>
+<span class="term__line term__line--got">&lt;</span>
+<span class="term__line term__line--note">* Body framing: Content-Length: 0</span>
+<span class="term__line term__line--note">* Response body: 0 bytes</span>
+<span class="term__line term__line--note">* Redirect 302: GET -&gt; GET http://127.0.0.1:8000/chunks</span>
+<span class="term__line term__line--note">* Target: http://127.0.0.1:8000/chunks</span>
+<span class="term__line term__line--note">* Resolved 127.0.0.1: 127.0.0.1</span>
+<span class="term__line term__line--note">* Connecting to 127.0.0.1:8000</span>
+<span class="term__line term__line--note">* Connected to 127.0.0.1:8000</span>
+<span class="term__line term__line--sent">&gt; GET /chunks HTTP/1.1</span>
+<span class="term__line term__line--sent">&gt; Host: 127.0.0.1:8000</span>
+<span class="term__line term__line--sent">&gt; User-Agent: mycurl/1.0</span>
+<span class="term__line term__line--sent">&gt; Connection: close</span>
+<span class="term__line term__line--sent">&gt;</span>
+<span class="term__line term__line--note">* Request body: 0 bytes</span>
+<span class="term__line term__line--note">* Sent 89 bytes</span>
+<span class="term__line term__line--note">* recv(): 147 bytes</span>
+<span class="term__line term__line--got">&lt; HTTP/1.1 200 OK</span>
+<span class="term__line term__line--got">&lt; Server: BaseHTTP/0.6 Python/3.10.12</span>
+<span class="term__line term__line--got">&lt; Date: Thu, 10 Dec 2026 16:45:22 GMT</span>
+<span class="term__line term__line--got">&lt; Content-Type: text/plain</span>
+<span class="term__line term__line--got">&lt; Transfer-Encoding: chunked</span>
+<span class="term__line term__line--got">&lt;</span>
+<span class="term__line term__line--note">* Body framing: Transfer-Encoding: chunked</span>
+<span class="term__line term__line--note">* recv(): 27 bytes</span>
+<span class="term__line term__line--note">* Chunk size: 5 bytes</span>
+<span class="term__line term__line--note">* Chunk size: 7 bytes</span>
+<span class="term__line term__line--note">* Chunk size: 0 bytes</span>
+<span class="term__line term__line--note">* Response body: 12 bytes</span>
+<span class="term__line term__line--body">hello world</span></pre>
+        <figcaption class="term__caption">
+          <ul class="term__legend">
+            <li><code class="term__line--sent">&gt;</code> 送出的請求</li>
+            <li><code class="term__line--got">&lt;</code> 收到的回應標頭</li>
+            <li><code class="term__line--note">*</code> 程式自己的判斷</li>
+          </ul>
+          <p class="term__readout" data-terminal-readout aria-live="polite">結束碼 0。/go 回 302 指到 chunks，跟過去後收到兩段 5 和 7 位元組，組成 hello world。</p>
+          <p class="term__source">這些是在本機先啟動 demo_server.py，再實際執行 mycurl 得到的輸出，網頁只負責重播。</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 五個步驟：從指令到輸出 -->
+    <section class="hw-section container" id="how" aria-labelledby="how-title">
+      <div class="hw-split">
+        <div>
+          <h2 id="how-title">一行指令，分五步走完</h2>
+          <p class="hw-section__lede">每一步交給一個檔案，彼此只傳位元組和簡單的資料。</p>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <div>
+              <h3>讀懂指令</h3>
+              <p>有 <code>-X</code> 就用指定的方法，有 <code>-d</code> 就用 POST，其餘用 GET。網址拆成主機、連接埠和路徑，沒寫連接埠時 HTTP 用 80、HTTPS 用 443。</p>
+              <p class="step__file"><code>main.py</code>、<code>url_parser.py</code></p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>組出請求</h3>
+              <p>先寫請求行，再補上 <code>Host</code> 等標頭，每行用 <code>\r\n</code> 結尾，空一行之後才是內容。<code>Content-Length</code> 依 UTF-8 編碼後的位元組數計算。</p>
+              <p class="step__file"><code>http_request.py</code></p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>連線並送出</h3>
+              <p>用 socket（程式讀寫網路連線的介面）建立 TCP 連線；遇到 HTTPS 再包一層 TLS 加密並驗證憑證。回應每次最多收 8192 個位元組。</p>
+              <p class="step__file"><code>socket_client.py</code></p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>把回應接回來</h3>
+              <p>收到的位元組先放進緩衝區，湊到 <code>\r\n</code> 才取出一行。就算一行被拆成兩次收到，也能讀出完整的標頭。</p>
+              <p class="step__file"><code>http_response.py</code></p>
+            </div>
+          </li>
+          <li class="step">
+            <div>
+              <h3>轉址，然後輸出</h3>
+              <p>開了 <code>-L</code> 就把 <code>Location</code> 合成下一站重新請求，最多 20 次。302 會把 POST 改成 GET，307 保留原方法和內容。</p>
+              <p class="step__file"><code>main.py</code></p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 回應什麼時候算讀完：換一層底色 -->
+    <section class="hw-band" id="framing" aria-labelledby="framing-title">
+      <div class="container hw-split">
+        <div>
+          <h2 id="framing-title">回應什麼時候<br>算讀完</h2>
+          <figure class="chunk">
+            <code class="chunk__bytes"><span class="chunk__size">5</span><span class="chunk__crlf">\r\n</span>hello<span class="chunk__crlf">\r\n</span><span class="chunk__size">7</span><span class="chunk__crlf">\r\n</span> world\n<span class="chunk__crlf">\r\n</span><span class="chunk__size">0</span><span class="chunk__crlf">\r\n\r\n</span></code>
+            <figcaption>示範伺服器送出的分段回應。高粱色是每段長度（十六進位），灰色是分隔，讀到長度 0 就結束，共 12 個位元組。</figcaption>
+          </figure>
+        </div>
+        <table class="table">
+          <caption class="visually-hidden">各種回應的完成條件</caption>
+          <thead>
+            <tr><th scope="col">回應情況</th><th scope="col">讀到哪裡停</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>HEAD</code> 請求，或狀態碼 101、204、304</td><td>讀完標頭就停。</td></tr>
+            <tr><td><code>Transfer-Encoding: chunked</code></td><td>一段一段讀，遇到長度 0 的段落再讀到空行。</td></tr>
+            <tr><td><code>Content-Length</code></td><td>讀滿指定的位元組數。</td></tr>
+            <tr><td>兩種都沒有</td><td>讀到伺服器關閉連線。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 測試與小書 -->
+    <section class="hw-section container" id="tests" aria-labelledby="tests-title">
+      <h2 id="tests-title">15 個測試，一本解說小書</h2>
+      <div class="hw-pair">
+        <article>
+          <h3>測試</h3>
+          <p>用假的 socket 一次只餵一個位元組，或故意在中途斷線，確認解析器不會讀錯，也不會把不完整的內容印出來。</p>
+          <a class="work__link" href="https://github.com/Nickh2k6/_se/blob/main/homework/hw1/TEST-WALKTHROUGH.md">測試導讀</a>
+        </article>
+        <article>
+          <h3>《從一行指令到 hello world》</h3>
+          <ol class="toc toc--compact">
+            <li>預備知識</li>
+            <li>專案地圖</li>
+            <li>一行指令的旅程</li>
+            <li>main.py：總指揮</li>
+            <li>url_parser.py：拆網址</li>
+            <li>http_request.py：組請求</li>
+            <li>socket_client.py：連線與收送</li>
+            <li>http_response.py：讀回應</li>
+            <li>utils.py：除錯輸出</li>
+            <li>demo_server.py：練習用伺服器</li>
+            <li>測試</li>
+            <li>錯誤、結束碼與更多範例</li>
+          </ol>
+          <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw1/book">在 GitHub 上讀</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- 上一份、下一份 -->
+    <nav class="pager container" aria-label="其他作業">
+      <a href="../index.html#hw1">回到十份作業</a>
+      <a href="../index.html#hw2">下一份：hw2 校務系統（模擬）</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/main/docs">_se 的 docs 資料夾</a>。</p>
+  </footer>
+
+  <script type="module" src="../js/terminal.js"></script>
+</body>
+</html>

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>黃信惟的軟體工程作業：十份作業的星系</title>
+  <meta name="description" content="國立金門大學資工系軟體工程課的十份作業，畫成一座可以拖曳旋轉的星系。">
+  <!-- 有 JS 時加上 .js，讓「只在有 JS 時才隱藏」的樣式生效 -->
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <!-- 告訴瀏覽器 three 從哪個 CDN 載入（不需要 npm 安裝） -->
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <!-- 導覽列：左邊名字，右邊四個區塊連結 -->
+  <header class="nav container">
+    <a class="wordmark" href="#top" aria-label="回到首頁頂端">黃信惟的軟工作業</a>
+    <nav aria-label="頁面區塊">
+      <ul class="nav__links">
+        <li><a href="#homework">作業</a></li>
+        <li><a href="#kinmen">金門</a></li>
+        <li><a href="#books">兩本書</a></li>
+        <li><a href="#about">關於我</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，星系在右 -->
+    <section class="hero container" id="top">
+      <div class="hero__text">
+        <h1><span>十份作業，</span><br><span>繞成一座星系</span></h1>
+        <p class="hero__lede">越外圈越晚寫，<br>星球越大，那份作業的行數越多。</p>
+        <div class="hero__actions">
+          <a class="btn" href="#homework">看十份作業</a>
+        </div>
+      </div>
+
+      <figure class="galaxy" data-loop aria-labelledby="galaxy-caption">
+        <div class="galaxy__stage" data-galaxy>
+          <!-- 靜態星系圖：手機、減少動態效果或沒有 JS 時看到的就是這張 -->
+          <svg class="galaxy__svg" viewBox="0 0 840 400" role="img" aria-label="作業星系圖：十條軌道由內到外是 hw1 到 hw10，星球大小代表行數">
+            <ellipse class="orbit" cx="420" cy="200" rx="94" ry="39.5"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="128" ry="53.8"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="162" ry="68.0"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="196" ry="82.3"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="230" ry="96.6"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="264" ry="110.9"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="298" ry="125.2"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="332" ry="139.4"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="366" ry="153.7"/>
+            <ellipse class="orbit" cx="420" cy="200" rx="400" ry="168.0"/>
+            <circle class="sun" cx="420" cy="200" r="7"/>
+            <a href="#hw1" class="planet planet--tool" aria-label="hw1 mycurl，1,347 行"><circle cx="333.2" cy="215.1" r="10.2"/><text x="349.4" y="219.1">hw1</text></a>
+            <a href="#hw2" class="planet planet--web" aria-label="hw2 校務系統（模擬），1,436 行"><circle cx="474.1" cy="151.3" r="10.3"/><text x="490.4" y="155.3">hw2</text></a>
+            <a href="#hw3" class="planet planet--web" aria-label="hw3 金門交通助手，4,426 行"><circle cx="468.6" cy="264.9" r="12.4"/><text x="487.0" y="268.9">hw3</text></a>
+            <a href="#hw4" class="planet planet--tool" aria-label="hw4 Git 分支練習，33 行"><circle cx="250.3" cy="158.8" r="3.1"/><text x="259.4" y="162.8">hw4</text></a>
+            <a href="#hw5" class="planet planet--tool" aria-label="hw5 Docker 留言板，597 行"><circle cx="644.6" cy="179.2" r="8.6"/><text x="659.2" y="183.2">hw5</text></a>
+            <a href="#hw6" class="planet planet--tool" aria-label="hw6 hw3 的三層測試，804 行"><circle cx="268.4" cy="290.8" r="9.2"/><text x="283.6" y="294.8">hw6</text></a>
+            <a href="#hw7" class="planet planet--web" aria-label="hw7 金門空品看板，16,491 行"><circle cx="381.4" cy="75.9" r="15.0"/><text x="402.4" y="79.9">hw7</text></a>
+            <a href="#hw8" class="planet planet--tool" aria-label="hw8 kinmen-aqi 套件，672 行"><circle cx="674.1" cy="289.7" r="8.8"/><text x="688.9" y="293.7">hw8</text></a>
+            <a href="#hw9" class="planet planet--book" aria-label="hw9 AI Agent 入門書，12,914 行"><circle cx="54.3" cy="206.5" r="14.5"/><text x="74.8" y="210.5">hw9</text></a>
+            <a href="#hw10" class="planet planet--book" aria-label="hw10 Lean 證明導讀，28,379 行"><circle cx="703.2" cy="81.4" r="16.0"/><text x="725.2" y="85.4">hw10</text></a>
+          </svg>
+        </div>
+
+        <figcaption class="galaxy__caption" id="galaxy-caption">
+          <ul class="legend">
+            <li class="legend__item legend__item--web">網站</li>
+            <li class="legend__item legend__item--tool">工具與流程</li>
+            <li class="legend__item legend__item--book">書</li>
+          </ul>
+          <p class="galaxy__readout" data-readout>點星球看那份作業。</p>
+          <button class="btn btn--quiet galaxy__toggle" type="button" data-loop-toggle>暫停公轉</button>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 作業清單：所有裝置都看得到，也是星系的文字版 -->
+    <section class="works" id="homework" aria-labelledby="works-title">
+      <div class="container">
+        <h2 id="works-title">十份作業，照順序排</h2>
+        <ol class="works__list">
+          <li class="work work--tool" id="hw1">
+            <span class="work__num">hw1</span>
+            <div class="work__body">
+              <h3>mycurl</h3>
+              <p>用 Python 標準函式庫自己組 HTTP 請求的命令列工具。</p>
+              <p class="work__meta"><span class="figure">1,347</span> 行，Python</p>
+              <a class="work__link" href="hw/hw1.html">介紹頁</a>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw1">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--web" id="hw2">
+            <span class="work__num">hw2</span>
+            <div class="work__body">
+              <h3>校務系統（模擬）</h3>
+              <p>純前端的校務行政系統練習，不需要任何安裝。</p>
+              <p class="work__meta"><span class="figure">1,436</span> 行，純前端網頁</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw2">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--web" id="hw3">
+            <span class="work__num">hw3</span>
+            <div class="work__body">
+              <h3>金門交通助手</h3>
+              <p>霧季的航班、能見度和濃霧特報放在一頁，用燈號回答今天飛不飛。</p>
+              <p class="work__meta"><span class="figure">4,426</span> 行，Python 伺服器</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw3">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--tool" id="hw4">
+            <span class="work__num">hw4</span>
+            <div class="work__body">
+              <h3>Git 分支練習</h3>
+              <p>建 organization、開分支、合併、fork 的操作紀錄。</p>
+              <p class="work__meta"><span class="figure">33</span> 行，Git、GitHub</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw4">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--tool" id="hw5">
+            <span class="work__num">hw5</span>
+            <div class="work__body">
+              <h3>Docker 課堂留言板</h3>
+              <p>三個服務各跑在自己的容器，用 Docker Compose 一起啟動。</p>
+              <p class="work__meta"><span class="figure">597</span> 行，Docker、PostgreSQL</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw5">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--tool" id="hw6">
+            <span class="work__num">hw6</span>
+            <div class="work__body">
+              <h3>hw3 的三層測試</h3>
+              <p>單元、系統、瀏覽器三層，一共 21 個測試。</p>
+              <p class="work__meta"><span class="figure">804</span> 行，unittest、Playwright</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw6">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--web" id="hw7">
+            <span class="work__num">hw7</span>
+            <div class="work__body">
+              <h3>金門空品看板</h3>
+              <p>每小時記錄金門的 AQI，長期統計環境部預報準不準。</p>
+              <p class="work__meta"><span class="figure">16,491</span> 行，Cloudflare Workers</p>
+              <a class="work__link" href="https://kinmen-aqi.nickh2k6.workers.dev">線上版</a>
+            </div>
+          </li>
+          <li class="work work--tool" id="hw8">
+            <span class="work__num">hw8</span>
+            <div class="work__body">
+              <h3>kinmen-aqi 套件</h3>
+              <p>把空品看板的 API 包成 npm 套件和指令列工具。</p>
+              <p class="work__meta"><span class="figure">672</span> 行，Node.js</p>
+              <a class="work__link" href="https://www.npmjs.com/package/kinmen-aqi">npm 頁面</a>
+            </div>
+          </li>
+          <li class="work work--book" id="hw9">
+            <span class="work__num">hw9</span>
+            <div class="work__body">
+              <h3>AI Agent 入門書</h3>
+              <p>從第一次呼叫 LLM API，一路寫到自己的 Agent。</p>
+              <p class="work__meta"><span class="figure">12,914</span> 行，Gemini、Colab</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw9">原始碼</a>
+            </div>
+          </li>
+          <li class="work work--book" id="hw10">
+            <span class="work__num">hw10</span>
+            <div class="work__body">
+              <h3>Lean 證明導讀</h3>
+              <p>逐章讀懂 lean-minilib 的證明在做什麼。</p>
+              <p class="work__meta"><span class="figure">28,379</span> 行，Lean 4</p>
+              <a class="work__link" href="https://github.com/Nickh2k6/_se/tree/main/homework/hw10">原始碼</a>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 金門：四份作業的關係，加上 hw7 的即時 AQI -->
+    <section class="kinmen" id="kinmen" aria-labelledby="kinmen-title">
+      <div class="container kinmen__grid">
+        <div class="kinmen__live">
+          <h2 id="kinmen-title">四份作業，都在看金門的天</h2>
+          <figure class="aqi" data-aqi>
+            <p class="aqi__value figure" data-aqi-value aria-live="polite">AQI</p>
+            <figcaption class="aqi__caption" data-aqi-caption>金門測站現在的空氣品質，由 hw7 看板的 API 即時讀取。<a href="https://kinmen-aqi.nickh2k6.workers.dev">到看板看數字</a></figcaption>
+          </figure>
+        </div>
+        <dl class="links">
+          <div class="links__pair">
+            <dt><a href="#hw3">hw3</a> 和 <a href="#hw6">hw6</a></dt>
+            <dd>霧季停飛燈號由 hw3 算出來，hw6 用 21 個測試確認它算得對。</dd>
+          </div>
+          <div class="links__pair">
+            <dt><a href="#hw7">hw7</a> 和 <a href="#hw8">hw8</a></dt>
+            <dd>左邊的數字來自 hw7 的 API，hw8 把同一支 API 包成 npm 套件。</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 兩本書：用真實的目錄呈現 -->
+    <section class="books" id="books" aria-labelledby="books-title">
+      <div class="container">
+        <h2 id="books-title">兩本書，一本寫 Agent，一本讀證明</h2>
+        <div class="books__grid">
+          <article class="book book--agent">
+            <h3><a href="#hw9">hw9 AI Agent 入門書</a></h3>
+            <p>12 章加 4 篇附錄，範例全部在 Colab 執行。</p>
+            <ol class="toc" start="5">
+              <li>讓 LLM 使用工具（上）手刻版</li>
+              <li>讓 LLM 使用工具（下）原生版</li>
+              <li>Agent 誕生</li>
+              <li>讓 Agent 更可靠</li>
+            </ol>
+            <a class="work__link" href="https://colab.research.google.com/drive/1lwzSNVTYzJp1NysB0KAYrMXZ_bd6J56a?usp=sharing">Colab 實作筆記</a>
+          </article>
+          <article class="book book--lean">
+            <h3><a href="#hw10">hw10 Lean 證明導讀</a></h3>
+            <p>導讀 lean-minilib 的 200 個模組。</p>
+            <ol class="toc" start="2">
+              <li>Logic：命題邏輯與一階邏輯</li>
+              <li>Algebra：群、環、域的公理</li>
+              <li>Order：不等式工具箱</li>
+              <li>Grind：讓自動證明認得 Minilib</li>
+            </ol>
+            <a class="work__link" href="https://github.com/ccc-lean/lean-minilib/">原始專案</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 關於我：自我介紹那一句等本人提供 -->
+    <section class="about container" id="about" aria-labelledby="about-title">
+      <h2 id="about-title">黃信惟，金門大學資工系</h2>
+      <p class="about__text"><span class="fill" data-fill="intro">一句自我介紹，待補</span></p>
+      <a class="btn btn--quiet" href="https://github.com/Nickh2k6">GitHub 上的 Nickh2k6</a>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/main/docs">_se 的 docs 資料夾</a>。</p>
+    <p>3D 星系用 Three.js 繪製，AQI 資料來自環境部，經 hw7 看板轉送。</p>
+  </footer>
+
+  <script type="module" src="js/site.js"></script>
+</body>
+</html>
