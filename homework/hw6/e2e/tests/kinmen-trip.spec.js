@@ -27,7 +27,8 @@ test('搜尋航班號會篩選目前的清單', async ({ page }) => {
   await expect(flights.locator('.fl')).toHaveCount(1);
   await expect(flights).toContainText('B7 8802');
   await search.fill('不存在');
-  await expect(flights).toContainText('沒有符合的航班');
+  // HW3 找不到時會寫出使用者輸入的文字和目前的清單（離境／抵達）。
+  await expect(flights).toContainText('沒有符合「不存在」的離境航班');
 });
 
 test('可以隱藏已起飛的航班，再切換到抵達清單', async ({ page }) => {
