@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hw4 Git 分支練習：48 分鐘走完一次合併｜黃信惟的軟工作業</title>
+  <meta name="description" content="hw4 Git 分支練習：建 organization、開分支、fast-forward 合併、fork，再用 pull request 合併回來。可以一步一步重播真實的提交紀錄。">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="hw hw--tool">
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav container">
+    <a class="wordmark" href="../index.html">黃信惟的軟工作業</a>
+    <nav aria-label="作業頁">
+      <ul class="nav__links">
+        <li><a href="../index.html#homework">十份作業</a></li>
+        <li><a href="https://github.com/Nickh2k6/_se/tree/main/homework/hw4">hw4 原始碼</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 第一屏：標題在左，可以一步一步播放的分支圖在右 -->
+    <section class="hero hero--hw container" aria-labelledby="hw-title">
+      <div class="hero__text">
+        <h1 id="hw-title"><span>48 分鐘，</span><br><span>走完一次合併</span></h1>
+        <p class="hero__lede">開分支、合併、fork，<br>再用 pull request 送回原專案。</p>
+        <p class="hw-meta">hw4，10 月 2 日上午 09:34 到 10:22，4 個提交，2 個 GitHub 專案</p>
+        <div class="hero__actions">
+          <a class="btn" href="https://github.com/se-test-111310514/git-examples/commits/main/">看原專案的提交紀錄</a>
+          <a class="btn btn--quiet" href="https://github.com/Nickh2k6/git-examples-fork">看 fork</a>
+        </div>
+      </div>
+
+      <figure class="gitgraph" data-gitgraph>
+        <!-- 沒有 JS 時顯示最後的完整樣子；有 JS 時依步驟顯示，data-show 是出現的步驟範圍，data-moves 是分支標籤在各步驟的位置 -->
+        <svg class="gitgraph__svg" viewBox="0 0 640 310" role="img" aria-labelledby="graph-title">
+          <title id="graph-title">hw4 的提交圖：422a9fb 開出 developGitBranch 分支並提交 655fc57，main 以 fast-forward 移到 655fc57；fork 後提交 1e9db49，最後以 pull request 合併成 3f3759e。</title>
+          <text class="gitgraph__repo" x="12" y="24" data-show="0-6">se-test-111310514/git-examples</text>
+          <text class="gitgraph__repo" x="12" y="300" data-show="4-6">Nickh2k6/git-examples-fork</text>
+          <line class="gitgraph__lane" x1="90" y1="90" x2="620" y2="90" data-show="0-6"/>
+          <line class="gitgraph__lane" x1="90" y1="170" x2="620" y2="170" data-show="1-6"/>
+          <line class="gitgraph__lane" x1="90" y1="250" x2="620" y2="250" data-show="4-6"/>
+
+          <path class="gitgraph__edge" d="M120 90 C190 90 190 170 260 170" data-show="2-6"/>
+          <path class="gitgraph__edge gitgraph__edge--fork" d="M260 170 C330 170 330 250 400 250" data-show="5-6"/>
+          <path class="gitgraph__edge" d="M260 170 C400 170 400 90 540 90" data-show="6-6"/>
+          <path class="gitgraph__edge gitgraph__edge--fork" d="M400 250 C470 250 470 90 540 90" data-show="6-6"/>
+
+          <circle class="gitgraph__commit" cx="120" cy="90" r="9" data-show="0-6"><title>422a9fb Initial commit</title></circle>
+          <circle class="gitgraph__commit" cx="260" cy="170" r="9" data-show="2-6"><title>655fc57 add gitbranch.md</title></circle>
+          <circle class="gitgraph__commit gitgraph__commit--fork" cx="400" cy="250" r="9" data-show="5-6"><title>1e9db49 add ccckmitFork.md</title></circle>
+          <circle class="gitgraph__commit gitgraph__commit--merge" cx="540" cy="90" r="12" data-show="6-6"><title>3f3759e Merge pull request #1</title></circle>
+
+          <g class="gitgraph__tag" data-show="0-6" data-moves="0:120,62 3:260,142 6:540,58" transform="translate(540 58)">
+            <rect x="-23" y="-11" width="46" height="22" rx="4"/><text y="4">main</text>
+          </g>
+          <g class="gitgraph__tag gitgraph__tag--branch" data-show="1-6" data-moves="1:120,118 2:260,198" transform="translate(260 198)">
+            <rect x="-66" y="-11" width="132" height="22" rx="4"/><text y="4">developGitBranch</text>
+          </g>
+          <g class="gitgraph__tag gitgraph__tag--fork" data-show="4-6" data-moves="4:260,228 5:400,278" transform="translate(400 278)">
+            <rect x="-56" y="-11" width="112" height="22" rx="4"/><text y="4">Nickh2k6/main</text>
+          </g>
+        </svg>
+
+        <figcaption class="gitgraph__caption">
+          <div class="gitgraph__controls" data-gitgraph-controls hidden>
+            <button type="button" class="term__pick" data-gitgraph-prev>上一步</button>
+            <button type="button" class="term__pick" data-gitgraph-play aria-pressed="false">播放</button>
+            <button type="button" class="term__pick" data-gitgraph-next>下一步</button>
+            <span class="gitgraph__count" data-gitgraph-count aria-hidden="true"></span>
+          </div>
+          <ol class="gitsteps" data-gitgraph-steps aria-live="polite">
+            <li><span class="gitsteps__time">09:34</span> <code>Initial commit</code>，<code class="gitsteps__hash">422a9fb</code><p>在 organization se-test-111310514 底下建立 git-examples，GitHub 自動做出第一個提交。</p></li>
+            <li><code>git checkout -b developGitBranch</code><p>開一條新分支並切過去。這時它和 main 指著同一個提交，還沒有分岔。</p></li>
+            <li><span class="gitsteps__time">10:03</span> <code>git commit -m "add gitbranch.md"</code>，<code class="gitsteps__hash">655fc57</code><p>在分支上新增 gitbranch.md（65 行），分支往前走一步，main 留在原地。</p></li>
+            <li><code>git checkout main</code>、<code>git merge developGitBranch</code><p>main 之後沒有新提交，所以是 fast-forward：不產生新提交，main 直接往前移到 655fc57，再 <code>git push origin main</code>。</p></li>
+            <li>在 GitHub 上按 Fork<p>用自己的帳號 Nickh2k6 複製一份專案，叫 git-examples-fork，起點就是 655fc57。</p></li>
+            <li><span class="gitsteps__time">10:17</span> <code>add ccckmitFork.md</code>，<code class="gitsteps__hash">1e9db49</code><p>在 fork 裡新增檔案，commit 之後 push 到自己的帳號。</p></li>
+            <li><span class="gitsteps__time">10:22</span> <code>Merge pull request #1</code>，<code class="gitsteps__hash">3f3759e</code><p>從 Nickh2k6/main 發 pull request 回原專案，在網頁上按下合併。這次兩邊都有自己的提交，所以產生一個有兩個來源的合併提交。</p></li>
+          </ol>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 原本作業裡的截圖 -->
+    <section class="hw-section container" id="screens" aria-labelledby="screens-title">
+      <h2 id="screens-title">作業裡的八張截圖</h2>
+      <p class="hw-section__lede">終端機的指令和 GitHub 網頁上的操作，照順序排。</p>
+      <ol class="shot-grid">
+        <li><figure class="shot shot--small"><img src="../images/hw4/new-org.png" width="320" height="508" loading="lazy" alt="GitHub 右上角的加號選單，選 New organization。"><figcaption>建立 organization se-test-111310514。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/new-repo.png" width="805" height="371" loading="lazy" alt="Create a new repository 頁面，Owner 選 se-test-111310514。"><figcaption>新專案的擁有者選 organization，不是個人帳號。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/checkout-branch.png" width="646" height="112" loading="lazy" alt="終端機執行 git checkout -b developGitBranch，git branch 顯示目前在 developGitBranch。"><figcaption><code>git checkout -b</code> 開分支，<code>git branch</code> 確認位置。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/commit.png" width="650" height="137" loading="lazy" alt="終端機執行 git add 和 git commit，產生 655fc57，接著 git push origin developGitBranch。"><figcaption>在分支上提交，得到 655fc57，並把分支推上 GitHub。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/checkout-main.png" width="536" height="67" loading="lazy" alt="終端機執行 git checkout main，顯示已和 origin/main 同步。"><figcaption>切回 main。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/merge.png" width="622" height="131" loading="lazy" alt="終端機執行 git merge developGitBranch，顯示 Fast-forward，gitbranch.md 新增 65 行。"><figcaption>合併時出現 Fast-forward：422a9fb..655fc57。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/push.png" width="613" height="100" loading="lazy" alt="終端機執行 git push origin main，main 從 422a9fb 更新到 655fc57。"><figcaption>把 main 推上 GitHub。</figcaption></figure></li>
+        <li><figure class="shot shot--small"><img src="../images/hw4/fork.png" width="528" height="135" loading="lazy" alt="GitHub 專案頁的 Fork 按鈕顯示 1，下方列出 Nickh2k6/git-examples-fork。"><figcaption>Fork 數變成 1，就是 Nickh2k6/git-examples-fork。</figcaption></figure></li>
+      </ol>
+    </section>
+
+    <nav class="pager container" aria-label="其他作業">
+      <a href="hw3.html">上一份：hw3 金門交通助手</a>
+      <a href="hw5.html">下一份：hw5 Docker 課堂留言板</a>
+    </nav>
+  </main>
+
+  <footer class="footer container">
+    <p>網站原始碼在 <a href="https://github.com/Nickh2k6/_se/tree/main/docs">_se 的 docs 資料夾</a>。提交時間和雜湊取自 GitHub 上這兩個專案的紀錄。</p>
+  </footer>
+
+  <script type="module" src="../js/gitgraph.js"></script>
+</body>
+</html>

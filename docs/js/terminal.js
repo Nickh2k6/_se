@@ -1,10 +1,12 @@
-// hw1 的假終端機：點一個指令，先打出指令，再一行一行重播本機實際跑出的輸出
-import { RUNS } from './hw1-runs.js';
-
+// Fake terminal: click a command, it types the command, then replays the real output line by line
+// Each page names its own output data with data-runs (e.g. hw1-runs.js, hw5-runs.js)
 const root = document.querySelector('[data-terminal]');
-if (root) startTerminal(root);
+if (root) {
+  const { RUNS } = await import(`./${root.dataset.runs}`);
+  startTerminal(root, RUNS);
+}
 
-function startTerminal(root) {
+function startTerminal(root, RUNS) {
   const screen = root.querySelector('[data-terminal-screen]');
   const picker = root.querySelector('[data-terminal-picker]');
   const readout = root.querySelector('[data-terminal-readout]');

@@ -230,3 +230,70 @@ html:not(.js) .galaxy__toggle, .galaxy:not(.is-3d) .galaxy__toggle { display: no
 .levels dd { margin: 0; color: var(--color-ink-2); }
 .hw-aside { margin-top: var(--space-2xl); color: var(--color-ink-2); }
 @media (max-width: 40rem) { .levels__row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); } }
+
+/* ---------- hw4 commit graph ---------- */
+.gitgraph { margin: 0; min-width: 0; }
+.gitgraph__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gitgraph__repo { fill: var(--color-muted); font: 400 13px var(--font-outlier); }
+.gitgraph__lane { stroke: var(--color-rule); stroke-width: 1; stroke-dasharray: 2 6; }
+.gitgraph__edge { fill: none; stroke: var(--color-tool); stroke-width: 3; }
+.gitgraph__edge--fork { stroke: var(--color-book); }
+.gitgraph__commit { fill: var(--color-tool); stroke: var(--color-paper); stroke-width: 3; }
+.gitgraph__commit--fork { fill: var(--color-book); }
+.gitgraph__commit--merge { fill: var(--color-paper); stroke: var(--color-tool); stroke-width: 4; }
+.gitgraph__tag rect { fill: var(--color-paper-3); stroke: var(--color-tool); stroke-width: 1; }
+.gitgraph__tag--fork rect { stroke: var(--color-book); }
+.gitgraph__tag text { fill: var(--color-ink); font: 400 12px var(--font-outlier); text-anchor: middle; }
+.gitgraph [data-show] { transition: opacity var(--dur-long) var(--ease-out); }
+.gitgraph [data-moves] { transition: transform var(--dur-long) var(--ease-out), opacity var(--dur-long) var(--ease-out); }
+.gitgraph .is-hidden { opacity: 0; }
+.gitgraph__caption { margin-top: var(--space-md); }
+.gitgraph__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-md); }
+.gitgraph__controls .term__pick:disabled { opacity: 0.45; cursor: not-allowed; }
+.gitgraph__count { margin-left: var(--space-xs); color: var(--color-muted); font: 400 var(--text-sm) var(--font-outlier); }
+.gitsteps { margin: 0; padding-left: 1.5em; color: var(--color-ink); }
+.gitsteps li + li { margin-top: var(--space-sm); }
+.gitgraph.is-stepped .gitsteps { min-height: 6.5em; padding-left: 0; list-style: none; }
+.gitsteps code { font-family: var(--font-outlier); font-size: 0.9em; }
+.gitsteps p { margin-top: var(--space-2xs); max-width: 52ch; color: var(--color-ink-2); font-size: var(--text-sm); }
+.gitsteps__time { color: var(--color-muted); font-family: var(--font-outlier); }
+.gitsteps__hash { color: var(--color-tool); }
+@media (prefers-reduced-motion: reduce) { .gitgraph [data-show], .gitgraph [data-moves] { transition: none; } }
+@media (max-width: 40rem) { .gitgraph__repo { font-size: 18px; } .gitgraph__tag text { font-size: 15px; } }
+
+/* ---------- Screenshot grid (small originals, shown at their own size) ---------- */
+.shot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xl) var(--space-3xl); margin: var(--space-2xl) 0 0; padding: 0; list-style: none; }
+.shot--small img { width: auto; max-width: 100%; }
+@media (max-width: 60rem) { .shot-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); } }
+
+/* ---------- hw5 architecture diagram ---------- */
+.arch { margin: 0; min-width: 0; }
+.arch__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.arch__zone { fill: none; stroke: var(--color-rule); stroke-width: 1; stroke-dasharray: 4 5; }
+.arch__zone--data { stroke: var(--color-book); }
+.arch__zone-label { fill: var(--color-muted); font: 400 13px var(--font-body); }
+.arch__wire { stroke: var(--color-muted); stroke-width: 2; }
+.arch__wire--volume { stroke-dasharray: 3 4; }
+.arch__port { fill: var(--color-ink-2); font: 400 12px var(--font-outlier); }
+.arch__node rect, .arch__node ellipse, .arch__node path { fill: var(--color-paper-2); stroke: var(--color-tool); stroke-width: 2; transition: fill var(--dur-short) var(--ease-out), opacity var(--dur-long) var(--ease-out); }
+.arch__node--outside rect { stroke: var(--color-muted); }
+.arch__node--volume ellipse, .arch__node--volume path { stroke: var(--color-book); }
+.arch__node { transition: opacity var(--dur-long) var(--ease-out); }
+.arch__node.is-active rect, .arch__node.is-active ellipse, .arch__node.is-active path { fill: var(--color-paper-3); }
+.arch__node.is-active .arch__name { fill: var(--color-accent); }
+.arch__node.is-down { opacity: 0.18; }
+.arch.is-down .arch__zone, .arch.is-down .arch__wire:not(.arch__wire--volume) { opacity: 0.18; }
+.arch__zone, .arch__wire { transition: opacity var(--dur-long) var(--ease-out); }
+.arch__name { fill: var(--color-ink); font: 700 15px var(--font-body); text-anchor: middle; }
+.arch__sub { fill: var(--color-muted); font: 400 12px var(--font-outlier); text-anchor: middle; }
+.arch__packet { fill: var(--color-accent); stroke: var(--color-paper); stroke-width: 2; transition: transform 1.1s var(--ease-in-out); }
+.arch__packet[hidden] { display: none; }
+.arch__packet.is-instant { transition: none; }
+.arch__caption { margin-top: var(--space-md); }
+.arch__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-bottom: var(--space-sm); }
+.arch__actions .term__pick:disabled { opacity: 0.45; cursor: not-allowed; }
+.arch__readout { min-height: 3.2em; max-width: 52ch; color: var(--color-ink); font-size: var(--text-sm); }
+.term__screen--short { height: 18rem; }
+.shot--inline { margin-top: var(--space-xl); }
+@media (prefers-reduced-motion: reduce) { .arch__packet, .arch__node, .arch__zone, .arch__wire, .arch__node rect { transition: none; } }
+@media (max-width: 40rem) { .arch__name { font-size: 17px; } .arch__sub, .arch__port, .arch__zone-label { font-size: 16px; } }
